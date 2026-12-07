@@ -173,7 +173,7 @@ function initSocket(server) {
 }
 function jobPayload(job, distance) {
   return { jobId: String(job._id), description: job.description, location: job.location,
-    lat: job.location.lat, lng: job.location.lng, aiDiagnosis: job.aiDiagnosis,
+    lat: job.location.lat, lng: job.location.lng, faultClass: job.faultClass, aiDiagnosis: job.aiDiagnosis,
     createdAt: job.createdAt, distance };
 }
 async function broadcastJobToMechanics(jobData) {

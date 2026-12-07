@@ -33,6 +33,7 @@ const jobSchema = new mongoose.Schema(
       address: { type: String },
     },
     description: { type: String, required: true },
+    faultClass: { type: String, enum: require('../utils/fault-classes') },
     aiDiagnosis: {
       fault_class:   { type: String },
       confidence:    { type: Number },

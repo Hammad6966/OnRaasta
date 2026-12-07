@@ -1,0 +1,2 @@
+# Split hashes and the reproducibility check use LF bytes on every platform.
+data/draft/* text eol=lf

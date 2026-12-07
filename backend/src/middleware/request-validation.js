@@ -7,8 +7,7 @@ const money = (v, min, max) => finite(v, min, max) && /^\d+(?:\.\d{1,2})?$/.test
 const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max;
 const only = (v, keys) => object(v) && Object.keys(v).every(k => keys.includes(k));
 const coordinates = (v) => object(v) && finite(v.lat, -90, 90) && finite(v.lng, -180, 180);
-const faults = ['flat_tire', 'dead_battery', 'engine_overheating', 'oil_leak', 'brake_failure',
-  'transmission_issue', 'electrical_fault', 'fuel_problem', 'ac_fault', 'suspension_issue', 'coolant_leak', 'unknown'];
+const faults = require('../utils/fault-classes');
 const states = ['pending', 'bidding', 'accepted', 'en_route', 'arrived', 'in_progress', 'completed', 'cancelled'];
 function diagnosis(v) {
   if (v == null) return true;
@@ -62,9 +61,10 @@ module.exports = {
   refresh: check(v => only(v, ['refreshToken']) && text(v.refreshToken, 1, 4096), 'Invalid refresh request'),
   adminLogin: check(v => only(v, ['email', 'password']) && text(v.email, 3, 254) &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) && text(v.password, 1, 128), 'Invalid login details'),
-  job: check(v => only(v, ['description', 'location', 'aiDiagnosis', 'photos', 'vehicleId']) &&
+  job: check(v => only(v, ['description', 'location', 'faultClass', 'aiDiagnosis', 'photos', 'vehicleId']) &&
     text(v.description, 1, 2000) && only(v.location, ['lat', 'lng', 'address']) && coordinates(v.location) &&
     (v.location.address === undefined || text(v.location.address, 0, 500)) && diagnosis(v.aiDiagnosis) &&
+    (v.faultClass === undefined || faults.includes(v.faultClass) && v.aiDiagnosis == null) &&
     (v.photos === undefined || Array.isArray(v.photos) && v.photos.length <= 3 && v.photos.every(photoUrl)) &&
     (v.vehicleId === undefined || typeof v.vehicleId === 'string' && idPattern.test(v.vehicleId)), 'Invalid breakdown request'),
   bid: check(v => only(v, ['jobId', 'mechanicId', 'labourCost', 'partsCost', 'totalCost', 'eta']) &&

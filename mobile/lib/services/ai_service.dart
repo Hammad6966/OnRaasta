@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import '../core/constants/api_constants.dart';
 import '../models/recommendation.dart';
@@ -25,6 +27,52 @@ class AiService {
       ),
     );
     return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> diagnosePhotos(List<File> photos,
+      {CancelToken? cancelToken}) async {
+    final url = '${ApiConstants.aiUrl}/diagnose/image';
+    final uri = Uri.parse(url);
+    if (!const {'localhost', '127.0.0.1', '::1', '10.0.2.2'}
+            .contains(uri.host) ||
+        !const {'http', 'https'}.contains(uri.scheme)) {
+      throw StateError(
+          'Image diagnosis is available only in local development');
+    }
+    final options = Options(
+      followRedirects: false,
+      receiveTimeout: const Duration(seconds: 25),
+      sendTimeout: const Duration(seconds: 10),
+    );
+    final readiness = await _diagnosisClient.get<Map<String, dynamic>>(
+      '$url/status',
+      cancelToken: cancelToken,
+      options: options,
+    );
+    if (readiness.data?['source'] != 'colcar-onnx' ||
+        readiness.data?['available'] != true) {
+      throw StateError('Image diagnosis model unavailable');
+    }
+    final form = FormData();
+    for (final (index, file) in photos.indexed) {
+      form.files.add(MapEntry(
+          'images',
+          await MultipartFile.fromFile(
+            file.path,
+            filename: 'photo-${index + 1}',
+          )));
+    }
+    final response = await _diagnosisClient.post<Map<String, dynamic>>(
+      url,
+      data: form,
+      cancelToken: cancelToken,
+      options: options,
+    );
+    final data = response.data;
+    if (data == null || data['source'] != 'colcar-onnx') {
+      throw const FormatException('Unexpected image diagnosis response');
+    }
+    return data;
   }
 
   Future<RecommendationPage> recommendations(String jobId) async {

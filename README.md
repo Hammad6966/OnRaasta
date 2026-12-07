@@ -112,3 +112,8 @@ devices. Available English and Urdu options depend on the speech service and
 its language packs. Manual entry remains available, including Roman Urdu.
 OnRaasta stores no raw audio. Only the accepted description text can reach
 the existing AI diagnosis service. [Android speech recognition](https://developer.android.com/reference/android/speech/SpeechRecognizer)
+## Trained text diagnosis
+
+The AI service includes local CPU-only inference for the trained multilingual
+DistilBERT model. See the [AI service guide](ai-service/README.md) for artifact
+extraction, local startup, readiness, measured results, and deployment prerequisites.

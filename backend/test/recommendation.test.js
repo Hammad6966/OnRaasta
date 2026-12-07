@@ -45,6 +45,24 @@ test('owner recommendation maps actual Job/Bid/Mechanic IDs and exact quote', as
   assert.equal(inputs[0].mechanics[0].labourMinor, 50000); assert.equal(inputs[0].job.aiDiagnosis.fault_class, 'dead_battery');
   for (const privateField of ['PRIVATE', 'passwordHash', 'phone', 'documents', 'refreshToken']) assert.equal(JSON.stringify(r.body).includes(privateField), false);
 });
+test('a driver-reported fault is saved and guides recommendation without an AI score', async () => {
+  seed(); await online();
+  const authorization = `Bearer ${signAccessToken(f.data().User.find(u => u._id === ids.driver))}`;
+  const payload = { description: 'The rear tyre is losing air', location: { lat: 31, lng: 74 },
+    faultClass: 'flat_tire' };
+  const create = body => fetch(`${base}/api/jobs`, { method: 'POST',
+    headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) });
+  assert.equal((await create({ ...payload, faultClass: 'invented' })).status, 400);
+  assert.equal((await create({ ...payload, aiDiagnosis: { fault_class: 'flat_tire',
+    confidence: 0.9, cost_min: 500, cost_max: 1500, skill_required: 'Tyre Specialist' } })).status, 400);
+  const created = await create(payload);
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).data.faultClass, 'flat_tire');
+  Object.assign(f.data().Job[0], { faultClass: 'flat_tire', aiDiagnosis: undefined });
+  assert.equal((await request()).status, 200);
+  assert.deepEqual(inputs[0].job.aiDiagnosis, { fault_class: 'flat_tire' });
+});
 test('missing/invalid auth, wrong Job and foreign owner rejected before scoring', async () => {
   seed(); await online();
   assert.equal((await request({ id: null })).status, 401); assert.equal((await request({ id: null, token: 'invalid' })).status, 401);

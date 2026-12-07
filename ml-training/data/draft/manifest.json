@@ -1,0 +1,159 @@
+{
+  "base_families": 120,
+  "labels": [
+    "flat_tire",
+    "dead_battery",
+    "engine_overheating",
+    "oil_leak",
+    "brake_failure",
+    "transmission_issue",
+    "electrical_fault",
+    "fuel_problem",
+    "ac_fault",
+    "suspension_issue",
+    "coolant_leak",
+    "unknown"
+  ],
+  "near_duplicate_candidates": [],
+  "near_duplicate_inputs": 416,
+  "near_duplicate_method": "normalized character trigram Jaccard",
+  "near_duplicate_threshold": 0.8,
+  "normalized_duplicates": 0,
+  "seed": 42,
+  "source_license": "CC0-1.0",
+  "splits": {
+    "challenge": {
+      "by_kind": {
+        "ambiguous": 6,
+        "known": 44,
+        "ood": 6
+      },
+      "by_label": {
+        "ac_fault": 4,
+        "brake_failure": 4,
+        "coolant_leak": 4,
+        "dead_battery": 4,
+        "electrical_fault": 4,
+        "engine_overheating": 4,
+        "flat_tire": 4,
+        "fuel_problem": 4,
+        "oil_leak": 4,
+        "suspension_issue": 4,
+        "transmission_issue": 4,
+        "unknown": 12
+      },
+      "by_language": {
+        "en": 14,
+        "mixed": 14,
+        "roman_ur": 14,
+        "ur": 14
+      },
+      "by_provenance": {
+        "ai_authored_challenge": 56
+      },
+      "rows": 56,
+      "sha256": "508e6456beb45e2c43f8aa766c1d13d979cd757f03f38e51337d179d86c4fa86"
+    },
+    "test": {
+      "by_kind": {
+        "known": 550,
+        "ood": 50
+      },
+      "by_label": {
+        "ac_fault": 50,
+        "brake_failure": 50,
+        "coolant_leak": 50,
+        "dead_battery": 50,
+        "electrical_fault": 50,
+        "engine_overheating": 50,
+        "flat_tire": 50,
+        "fuel_problem": 50,
+        "oil_leak": 50,
+        "suspension_issue": 50,
+        "transmission_issue": 50,
+        "unknown": 50
+      },
+      "by_language": {
+        "en": 144,
+        "mixed": 156,
+        "roman_ur": 144,
+        "ur": 156
+      },
+      "by_provenance": {
+        "ai_authored_seed": 36,
+        "spelling_augmented": 51,
+        "template_generated": 513
+      },
+      "rows": 600,
+      "sha256": "12329384bf73b35d37dfc586b7c14955cf639ebfd2382ae456f1ff6420306334"
+    },
+    "train": {
+      "by_kind": {
+        "ambiguous": 250,
+        "known": 4400,
+        "ood": 150
+      },
+      "by_label": {
+        "ac_fault": 400,
+        "brake_failure": 400,
+        "coolant_leak": 400,
+        "dead_battery": 400,
+        "electrical_fault": 400,
+        "engine_overheating": 400,
+        "flat_tire": 400,
+        "fuel_problem": 400,
+        "oil_leak": 400,
+        "suspension_issue": 400,
+        "transmission_issue": 400,
+        "unknown": 400
+      },
+      "by_language": {
+        "en": 1200,
+        "mixed": 1200,
+        "roman_ur": 1200,
+        "ur": 1200
+      },
+      "by_provenance": {
+        "ai_authored_seed": 288,
+        "spelling_augmented": 435,
+        "template_generated": 4077
+      },
+      "rows": 4800,
+      "sha256": "9fced2c72454f097eabd20a73d269bd481d91bc7a783d043ec1f96b0648878c7"
+    },
+    "validation": {
+      "by_kind": {
+        "ambiguous": 50,
+        "known": 550
+      },
+      "by_label": {
+        "ac_fault": 50,
+        "brake_failure": 50,
+        "coolant_leak": 50,
+        "dead_battery": 50,
+        "electrical_fault": 50,
+        "engine_overheating": 50,
+        "flat_tire": 50,
+        "fuel_problem": 50,
+        "oil_leak": 50,
+        "suspension_issue": 50,
+        "transmission_issue": 50,
+        "unknown": 50
+      },
+      "by_language": {
+        "en": 156,
+        "mixed": 144,
+        "roman_ur": 156,
+        "ur": 144
+      },
+      "by_provenance": {
+        "ai_authored_seed": 36,
+        "spelling_augmented": 45,
+        "template_generated": 519
+      },
+      "rows": 600,
+      "sha256": "0972189bddd776c42990d7674c3301fb474b7d9031ee0eb5429d50f9da36d961"
+    }
+  },
+  "version": 1
+}

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -100,18 +101,58 @@ class _Speech implements BreakdownSpeechService {
 
 class _Diagnosis extends AiService {
   final texts = <String>[];
+  bool unavailable = false;
+  String fault = 'dead_battery';
+  bool photoUnavailable = false;
+  int analyzedPhotos = 0;
+
+  @override
+  Future<Map<String, dynamic>> diagnosePhotos(List<File> photos,
+      {CancelToken? cancelToken}) async {
+    analyzedPhotos = photos.length;
+    if (photoUnavailable) throw StateError('Photo analysis unavailable');
+    return {
+      'source': 'colcar-onnx',
+      'combined_fault_class': 'flat_tire',
+      'detections': [
+        {
+          'class': 'tire_flat',
+          'model': 'car',
+          'confidence': .91,
+          'image_index': 0,
+          'bbox': [1, 2, 55, 60]
+        },
+      ],
+    };
+  }
 
   @override
   Future<Map<String, dynamic>> diagnoseBreakdown(String text,
       {CancelToken? cancelToken}) async {
     texts.add(text);
+    if (unavailable) throw StateError('Diagnosis unavailable');
     return {
-      'fault_class': 'dead_battery',
+      'fault_class': fault,
       'confidence': .88,
       'cost_range': {'min_pkr': 700, 'max_pkr': 1600},
       'skill_required': 'Electrician',
     };
   }
+}
+
+class _FixturePhoto extends Fake implements File {
+  static final _bytes = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/n9sAAAAASUVORK5CYII=',
+  );
+
+  @override
+  String get path => 'fixture.png';
+
+  @override
+  Future<int> length() async => _bytes.length;
+
+  @override
+  Future<Uint8List> readAsBytes() async => _bytes;
 }
 
 void main() {
@@ -137,8 +178,10 @@ void main() {
     router = GoRouter(routes: [
       GoRoute(
           path: '/',
-          builder: (_, __) =>
-              ReportBreakdownScreen(speech: speech, aiService: diagnosis)),
+          builder: (_, __) => ReportBreakdownScreen(
+              speech: speech,
+              aiService: diagnosis,
+              photoPicker: () async => _FixturePhoto())),
       GoRoute(
         path: '/mechanics-found',
         builder: (_, state) {
@@ -367,6 +410,102 @@ void main() {
     expect(adapter.requests.single.data, contains('aiDiagnosis'));
     await finish(tester);
   });
+
+  testWidgets('includes a model suggestion only after explicit confirmation',
+      (tester) async {
+    final submit = await openReport(tester);
+    adapter.respond = (_) async => _jsonResponse({'success': false});
+    await tester.enterText(find.byType(TextField), 'Engine does not crank');
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(find.text('AI suggestion'), findsOneWidget);
+    submit();
+    await tester.pumpAndSettle();
+    expect(adapter.requests.single.data['aiDiagnosis'], isNull);
+    await tapVoice(tester, find.text('Confirm suggestion'));
+    submit();
+    await tester.pumpAndSettle();
+    expect(adapter.requests.last.data['aiDiagnosis']['fault_class'],
+        'dead_battery');
+    await tester.enterText(find.byType(TextField), 'New symptom after editing');
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm suggestion'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('photo finding reaches job matching only after confirmation',
+      (tester) async {
+    final submit = await openReport(tester);
+    adapter.respond = (_) async => _jsonResponse({'success': false});
+    await tapVoice(tester, find.text('Add').first);
+    await tapVoice(tester, find.text('Analyze photos'));
+    expect(diagnosis.analyzedPhotos, 1);
+    expect(find.textContaining('91% model score'), findsOneWidget);
+    submit();
+    await tester.pumpAndSettle();
+    expect(adapter.requests.single.data, isNot(contains('faultClass')));
+    await tapVoice(tester, find.text('Confirm flat tyre suggestion'));
+    submit();
+    await tester.pumpAndSettle();
+    expect(adapter.requests.last.data['faultClass'], 'flat_tire');
+    expect(adapter.requests.last.data['aiDiagnosis'], isNull);
+    expect(adapter.requests.last.data, isNot(contains('photos')));
+    await tapVoice(tester, find.byIcon(Icons.close));
+    expect(find.text('Remove confirmed photo suggestion'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('failed photo analysis preserves manual fault selection',
+      (tester) async {
+    diagnosis.photoUnavailable = true;
+    final submit = await openReport(tester);
+    adapter.respond = (_) async => _jsonResponse({
+          'success': true,
+          'data': {'_id': 'manual-photo-job'}
+        });
+    await tapVoice(tester, find.text('Add').first);
+    await tapVoice(tester, find.text('Analyze photos'));
+    expect(find.textContaining('Photo analysis unavailable'), findsOneWidget);
+    await tapVoice(tester, find.text('Choose a fault manually (optional)'));
+    await tapVoice(tester, find.text('Flat tyre'));
+    submit();
+    await tester.pumpAndSettle();
+    expect(adapter.requests.single.data['faultClass'], 'flat_tire');
+    expect(receivedJob?['_id'], 'manual-photo-job');
+    await finish(tester);
+  });
+
+  for (final unavailable in [false, true]) {
+    testWidgets(
+        'manual selection remains usable when AI is ${unavailable ? 'unavailable' : 'uncertain'}',
+        (tester) async {
+      diagnosis.unavailable = unavailable;
+      diagnosis.fault = 'unknown';
+      final submit = await openReport(tester);
+      adapter.respond = (_) async => _jsonResponse({
+            'success': true,
+            'data': {'_id': 'manual-job'}
+          });
+      await tester.enterText(find.byType(TextField), 'Air escaped from a tyre');
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(
+          find.textContaining(unavailable
+              ? 'AI suggestion unavailable'
+              : 'Could not determine'),
+          findsOneWidget);
+      expect(find.text('Confirm suggestion'), findsNothing);
+      await tapVoice(tester, find.text('Choose a fault manually (optional)'));
+      await tapVoice(tester, find.text('Flat tyre'));
+      submit();
+      await tester.pumpAndSettle();
+      expect(adapter.requests.single.data['faultClass'], 'flat_tire');
+      expect(adapter.requests.single.data['aiDiagnosis'], isNull);
+      expect(receivedJob?['_id'], 'manual-job');
+      await finish(tester);
+    });
+  }
 
   final invalidJobs = <String, dynamic>{
     'missing ID': <String, dynamic>{},

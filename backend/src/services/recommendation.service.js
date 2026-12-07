@@ -46,7 +46,7 @@ async function snapshot(jobId, actor) {
     if (candidates.length === 100) { truncated = true; break; }
     candidates.push(candidate); observations.set(candidate.bidId, new Date(item.entry.updatedAt).toISOString());
   }
-  const diagnosis = job.aiDiagnosis;
+  const diagnosis = job.faultClass ? { fault_class: job.faultClass } : job.aiDiagnosis;
   const input = { job: { jobId: String(job._id), location: { lat: job.location.lat, lng: job.location.lng }, aiDiagnosis: diagnosis ? {
     fault_class: typeof diagnosis.fault_class === 'string' ? diagnosis.fault_class : 'unknown',
     ...(typeof diagnosis.skill_required === 'string' ? { skill_required: diagnosis.skill_required } : {}),

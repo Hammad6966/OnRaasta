@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!main.py
+!diagnosis_model.py
+!image_diagnosis.py
+!routers/
+!routers/*.py
+!data/
+!data/*.json

@@ -10,21 +10,21 @@ const notifications = require('../services/notification-events.service');
 const createJob = async (req, res, next) => {
   try {
     if (req.user.role !== 'user') throw fail(403, 'Driver access required');
-    const { description, location, aiDiagnosis, photos, vehicleId } = req.body;
+    const { description, location, faultClass, aiDiagnosis, photos, vehicleId } = req.body;
     const create = async (session) => {
       if (vehicleId) {
       const vehicle = await Vehicle.findById(vehicleId).session(session);
       if (!vehicle) throw fail(404, 'Vehicle not found');
       if (!sameId(vehicle.userId, req.user.id)) throw fail(403, 'Vehicle does not belong to driver');
       }
-      const data = { userId: req.user.id, description: description.trim(), location, aiDiagnosis, photos, vehicleId };
+      const data = { userId: req.user.id, description: description.trim(), location, faultClass, aiDiagnosis, photos, vehicleId };
       return session ? (await Job.create([data], { session }))[0] : Job.create(data);
     };
     const job = vehicleId ? await require('./users.controller').withVehicles(req.user.id, create) : await create();
     // Persist first; an unavailable socket must not turn a saved request into an HTTP failure.
     try {
       await broadcastJobToMechanics({ jobId: String(job._id), description: job.description,
-        location: job.location, aiDiagnosis: job.aiDiagnosis, userId: String(job.userId),
+        location: job.location, faultClass: job.faultClass, aiDiagnosis: job.aiDiagnosis, userId: String(job.userId),
         lat: job.location.lat, lng: job.location.lng });
     } catch { /* HTTP persistence remains authoritative. */ }
     res.status(201).json({ success: true, data: job });

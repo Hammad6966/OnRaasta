@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../services/profile_service.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -15,6 +16,20 @@ import '../../core/widgets/onraasta_button.dart';
 import '../../services/ai_service.dart';
 import '../../services/api_service.dart';
 import '../../services/breakdown_speech_service.dart';
+
+const _faultLabels = {
+  'flat_tire': 'Flat tyre',
+  'dead_battery': 'Dead battery',
+  'engine_overheating': 'Engine overheating',
+  'oil_leak': 'Oil leak',
+  'brake_failure': 'Brake failure',
+  'transmission_issue': 'Transmission issue',
+  'electrical_fault': 'Electrical fault',
+  'fuel_problem': 'Fuel problem',
+  'ac_fault': 'AC fault',
+  'suspension_issue': 'Suspension issue',
+  'coolant_leak': 'Coolant leak',
+};
 
 // ── Model ─────────────────────────────────────────────────────────────────────
 
@@ -33,15 +48,33 @@ class AiDiagnosis {
     required this.skillRequired,
   });
 
-  factory AiDiagnosis.fromJson(Map<String, dynamic> json) => AiDiagnosis(
-        faultClass: json['fault_class'] as String? ?? 'unknown',
-        confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
-        costMin:
-            ((json['cost_range'] as Map?)?['min_pkr'] as num?)?.toInt() ?? 500,
-        costMax:
-            ((json['cost_range'] as Map?)?['max_pkr'] as num?)?.toInt() ?? 5000,
-        skillRequired: json['skill_required'] as String? ?? 'General Mechanic',
-      );
+  factory AiDiagnosis.fromJson(Map<String, dynamic> json) {
+    final fault = json['fault_class'] as String;
+    final score = (json['confidence'] as num).toDouble();
+    final costs = json['cost_range'] as Map;
+    final min = costs['min_pkr'] as int;
+    final max = costs['max_pkr'] as int;
+    final skill = json['skill_required'] as String;
+    if ((!_faultLabels.containsKey(fault) && fault != 'unknown') ||
+        !score.isFinite ||
+        score < 0 ||
+        score > 1 ||
+        min < 0 ||
+        max < min ||
+        skill.trim().isEmpty) {
+      throw const FormatException('Invalid diagnosis response');
+    }
+    return AiDiagnosis(
+      faultClass: fault,
+      confidence: score,
+      costMin: min,
+      costMax: max,
+      skillRequired: skill,
+    );
+  }
+
+  bool get canSuggest =>
+      _faultLabels.containsKey(faultClass) && confidence >= .65;
 
   Map<String, dynamic> toJson() => {
         'fault_class': faultClass,
@@ -55,10 +88,12 @@ class AiDiagnosis {
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 class ReportBreakdownScreen extends StatefulWidget {
-  const ReportBreakdownScreen({super.key, this.speech, this.aiService});
+  const ReportBreakdownScreen(
+      {super.key, this.speech, this.aiService, this.photoPicker});
 
   final BreakdownSpeechService? speech;
   final AiService? aiService;
+  final Future<File?> Function()? photoPicker;
 
   @override
   State<ReportBreakdownScreen> createState() => _ReportBreakdownScreenState();
@@ -72,7 +107,16 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   GoogleMapController? _mapController;
   Position? _userPosition;
   AiDiagnosis? _aiDiagnosis;
+  bool _suggestionConfirmed = false;
+  bool _diagnosisUnavailable = false;
+  String? _manualFault;
   final List<File?> _photos = [null, null, null];
+  CancelToken? _photoRequest;
+  bool _pickingPhoto = false;
+  bool _photoConfirmed = false;
+  bool _photoSuggestsFlat = false;
+  List<String>? _photoFindings;
+  String? _photoError;
 
   bool _isSubmitting = false;
 
@@ -102,6 +146,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   void dispose() {
     _debounce?.cancel();
     _diagnosisRequest?.cancel();
+    _photoRequest?.cancel();
     _descController.removeListener(_onDescChanged);
     _descController.dispose();
     _mapController?.dispose();
@@ -137,7 +182,13 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
     _diagnosisText = text;
     _debounce?.cancel();
     _diagnosisRequest?.cancel();
-    if (_aiDiagnosis != null) setState(() => _aiDiagnosis = null);
+    if (_aiDiagnosis != null || _diagnosisUnavailable) {
+      setState(() {
+        _aiDiagnosis = null;
+        _suggestionConfirmed = false;
+        _diagnosisUnavailable = false;
+      });
+    }
     if (text.length > 3 && text.length <= _descriptionLimit) {
       _debounce =
           Timer(const Duration(milliseconds: 800), () => _diagnoseText(text));
@@ -147,17 +198,46 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   Future<void> _diagnoseText(String text) async {
     if (!mounted || text != _diagnosisText) return;
     final request = _diagnosisRequest = CancelToken();
+    bool isCurrent() =>
+        mounted && !request.isCancelled && text == _diagnosisText;
     try {
       final data = await (widget.aiService ?? AiService.instance)
           .diagnoseBreakdown(text, cancelToken: request);
-      if (mounted && !request.isCancelled && text == _diagnosisText) {
-        setState(() => _aiDiagnosis = AiDiagnosis.fromJson(data));
+      if (isCurrent()) {
+        final diagnosis = AiDiagnosis.fromJson(data);
+        setState(() => _aiDiagnosis = diagnosis);
       }
     } catch (_) {
-      // Diagnosis is optional. An unavailable estimate must not block reporting.
+      if (isCurrent()) setState(() => _diagnosisUnavailable = true);
     } finally {
       if (identical(_diagnosisRequest, request)) _diagnosisRequest = null;
     }
+  }
+
+  Future<void> _chooseManualFault() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Choose a fault category'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'unknown'),
+            child: const Text('Not sure / clear selection'),
+          ),
+          for (final entry in _faultLabels.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, entry.key),
+              child: Text(entry.value),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null || _isSubmitting) return;
+    setState(() {
+      _manualFault = choice == 'unknown' ? null : choice;
+      _suggestionConfirmed = false;
+      _photoConfirmed = false;
+    });
   }
 
   bool _addTranscription(String transcript) {
@@ -182,9 +262,99 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   // ── Photos ───────────────────────────────────────────────────────────────────
 
   Future<void> _pickPhoto(int index) async {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content:
-            Text('Photo uploads are deferred. No photo will be uploaded.')));
+    if (_isSubmitting || _pickingPhoto) return;
+    _pickingPhoto = true;
+    try {
+      final File? file;
+      if (widget.photoPicker case final pick?) {
+        file = await pick();
+      } else {
+        final image = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 2048,
+          maxHeight: 2048,
+          imageQuality: 85,
+          requestFullMetadata: false,
+        );
+        file = image == null ? null : File(image.path);
+      }
+      final length = await file?.length();
+      if (!mounted || file == null || _isSubmitting) return;
+      if (length == null || length < 1 || length > 5 * 1024 * 1024) {
+        setState(() => _photoError = 'Choose a photo of at most 5 MiB.');
+        return;
+      }
+      _changePhoto(index, file);
+    } catch (_) {
+      if (mounted) setState(() => _photoError = 'Could not open that photo.');
+    } finally {
+      _pickingPhoto = false;
+    }
+  }
+
+  void _changePhoto(int index, File? photo) {
+    if (_isSubmitting) return;
+    _photoRequest?.cancel();
+    setState(() {
+      _photoRequest = null;
+      _photos[index] = photo;
+      _photoConfirmed = false;
+      _photoSuggestsFlat = false;
+      _photoFindings = null;
+      _photoError = null;
+    });
+  }
+
+  Future<void> _analyzePhotos() async {
+    final photos = _photos.whereType<File>().toList(growable: false);
+    if (photos.isEmpty || _photoRequest != null || _isSubmitting) return;
+    final request = CancelToken();
+    setState(() {
+      _photoRequest = request;
+      _photoError = null;
+      _photoFindings = null;
+      _photoConfirmed = false;
+      _photoSuggestsFlat = false;
+    });
+    try {
+      final result = await (widget.aiService ?? AiService.instance)
+          .diagnosePhotos(photos, cancelToken: request);
+      final detections = (result['detections'] as List).cast<Map>();
+      final findings = <String>[];
+      var sawFlat = false;
+      for (final row in detections) {
+        final label = row['class'] as String;
+        final score = (row['confidence'] as num).toDouble();
+        final index = row['image_index'] as int;
+        if (!score.isFinite ||
+            score < 0 ||
+            score > 1 ||
+            index < 0 ||
+            index >= photos.length) {
+          throw const FormatException('Invalid image finding');
+        }
+        sawFlat |= row['model'] == 'car' && label == 'tire_flat';
+        if (label != 'Good' && findings.length < 6) {
+          findings.add('Photo ${index + 1} · ${label.replaceAll('_', ' ')} · '
+              '${(score * 100).toStringAsFixed(0)}% model score');
+        }
+      }
+      if (!mounted || request.isCancelled) return;
+      setState(() {
+        _photoFindings = findings;
+        _photoSuggestsFlat =
+            result['combined_fault_class'] == 'flat_tire' && sawFlat;
+      });
+    } catch (_) {
+      if (mounted && !request.isCancelled) {
+        setState(() => _photoError =
+            'Photo analysis unavailable. Use JPEG, PNG or WebP, or choose a fault manually.');
+      }
+    } finally {
+      if (mounted && identical(_photoRequest, request)) {
+        setState(() => _photoRequest = null);
+      }
+    }
   }
 
   Future<void> _chooseVehicle() async {
@@ -220,16 +390,14 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
     }
   }
 
-  void _removePhoto(int index) {
-    setState(() => _photos[index] = null);
-  }
-
   // ── Submit ───────────────────────────────────────────────────────────────────
 
   Future<void> _handleFindMechanics() async {
     if (_isSubmitting) return;
 
     final description = _descController.text;
+    final selectedFault =
+        _manualFault ?? (_photoConfirmed ? 'flat_tire' : null);
     if (description.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -276,9 +444,12 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
           'lng': position.longitude,
           'address': 'Current Location',
         },
-        'aiDiagnosis': _descController.text.trim() == description.trim()
+        'aiDiagnosis': selectedFault == null &&
+                _suggestionConfirmed &&
+                _descController.text.trim() == description.trim()
             ? _aiDiagnosis?.toJson()
             : null,
+        if (selectedFault != null) 'faultClass': selectedFault,
         if (_vehicle != null) 'vehicleId': _vehicle!['_id'],
       });
 
@@ -490,15 +661,37 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
                   const SizedBox(height: 8),
 
-                  // AI diagnosis chip
-                  if (_aiDiagnosis != null)
-                    _AiDiagnosisChip(diagnosis: _aiDiagnosis!),
+                  if (_manualFault == null && _aiDiagnosis?.canSuggest == true)
+                    _AiDiagnosisChip(
+                      diagnosis: _aiDiagnosis!,
+                      confirmed: _suggestionConfirmed,
+                      onToggle: _isSubmitting
+                          ? null
+                          : () => setState(() {
+                                _suggestionConfirmed = !_suggestionConfirmed;
+                                _photoConfirmed = false;
+                              }),
+                    )
+                  else if (_diagnosisUnavailable ||
+                      _aiDiagnosis?.canSuggest == false)
+                    Text(_diagnosisUnavailable
+                        ? 'AI suggestion unavailable. You can still report the issue.'
+                        : 'Could not determine a likely fault.'),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _isSubmitting ? null : _chooseManualFault,
+                      child: Text(_manualFault == null
+                          ? 'Choose a fault manually (optional)'
+                          : 'Selected fault: ${_faultLabels[_manualFault]}'),
+                    ),
+                  ),
 
                   const SizedBox(height: 16),
 
                   // Photos label
                   const Text(
-                    'PHOTO UPLOADS ? DEFERRED',
+                    'VEHICLE PHOTOS (OPTIONAL)',
                     style: TextStyle(
                       color: AppColors.darkTextSecondary,
                       fontFamily: 'DM Sans',
@@ -523,7 +716,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                             child: photo != null
                                 ? _FilledPhotoSlot(
                                     file: photo,
-                                    onRemove: () => _removePhoto(index),
+                                    onRemove: () => _changePhoto(index, null),
                                   )
                                 : _EmptyPhotoSlot(
                                     onTap: () => _pickPhoto(index),
@@ -533,6 +726,44 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                       );
                     }),
                   ),
+                  const Text(
+                      'Photo analysis is local to the development service. Photos are not attached to the job.'),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _isSubmitting ||
+                              _photoRequest != null ||
+                              !_photos.any((photo) => photo != null)
+                          ? null
+                          : _analyzePhotos,
+                      child: Text(_photoRequest == null
+                          ? 'Analyze photos'
+                          : 'Analyzing photos…'),
+                    ),
+                  ),
+                  if (_photoError case final error?) Text(error),
+                  if (_photoFindings case final findings?) ...[
+                    if (findings.isEmpty)
+                      const Text('No relevant visible damage detected.'),
+                    for (final finding in findings) Text(finding),
+                    const Text(
+                        'Photo findings cover visible damage. They cannot establish whether the vehicle is safe to drive.'),
+                    if (_photoSuggestsFlat)
+                      TextButton(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => setState(() {
+                                  _photoConfirmed = !_photoConfirmed;
+                                  if (_photoConfirmed) {
+                                    _suggestionConfirmed = false;
+                                    _manualFault = null;
+                                  }
+                                }),
+                        child: Text(_photoConfirmed
+                            ? 'Remove confirmed photo suggestion'
+                            : 'Confirm flat tyre suggestion'),
+                      ),
+                  ],
 
                   const SizedBox(height: 24),
 
@@ -558,11 +789,17 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
 class _AiDiagnosisChip extends StatelessWidget {
   final AiDiagnosis diagnosis;
-  const _AiDiagnosisChip({required this.diagnosis});
+  final bool confirmed;
+  final VoidCallback? onToggle;
+  const _AiDiagnosisChip({
+    required this.diagnosis,
+    required this.confirmed,
+    required this.onToggle,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final label = diagnosis.faultClass.replaceAll('_', ' ').toUpperCase();
+    final label = _faultLabels[diagnosis.faultClass]!;
 
     return Container(
       decoration: BoxDecoration(
@@ -575,13 +812,13 @@ class _AiDiagnosisChip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.psychology_rounded,
                   color: AppColors.darkPrimary, size: 20),
               SizedBox(width: 8),
               Text(
-                'AI Diagnosis',
+                'AI suggestion',
                 style: TextStyle(
                   color: AppColors.darkPrimary,
                   fontFamily: 'DM Sans',
@@ -606,7 +843,7 @@ class _AiDiagnosisChip extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                '${(diagnosis.confidence * 100).toInt()}% confident',
+                'Model score ${(diagnosis.confidence * 100).toStringAsFixed(0)}%',
                 style: const TextStyle(
                   color: AppColors.darkTextSecondary,
                   fontFamily: 'DM Sans',
@@ -634,6 +871,13 @@ class _AiDiagnosisChip extends StatelessWidget {
               fontFamily: 'DM Sans',
               fontSize: 12,
             ),
+          ),
+          const Text('A mechanic can confirm the cause.'),
+          TextButton(
+            onPressed: onToggle,
+            child: Text(confirmed
+                ? 'Remove confirmed suggestion'
+                : 'Confirm suggestion'),
           ),
         ],
       ),

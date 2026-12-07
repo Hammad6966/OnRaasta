@@ -1,0 +1,11 @@
+.venv/
+artifacts/
+*.zip
+*.safetensors
+*.onnx
+*.onnx.data
+*.bin
+*.pt
+*.pth
+/image-model/fixtures/
+/image-model/results/

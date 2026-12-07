@@ -26,7 +26,7 @@ const getOpenRequests = async (req, res, next) => {
     const jobs = await Job.find({ status: { $in: ['pending', 'bidding'] }, acceptedBidId: null }).sort({ createdAt: -1 });
     const data = jobs.filter(job => presence.validCoordinates(job.location)).map(job => ({
       jobId: String(job._id), description: job.description, location: job.location,
-      aiDiagnosis: job.aiDiagnosis, createdAt: job.createdAt,
+      faultClass: job.faultClass, aiDiagnosis: job.aiDiagnosis, createdAt: job.createdAt,
       distance: presence.haversine(active.entry.lat, active.entry.lng, job.location.lat, job.location.lng),
     })).filter(job => job.distance <= active.entry.serviceRadius).slice(0, 100);
     if (!presence.current(active.entry)) throw fail(409, 'Availability changed');

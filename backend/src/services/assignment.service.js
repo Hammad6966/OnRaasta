@@ -23,7 +23,7 @@ async function assignmentFor(job, actor) {
   const publicMechanic = { ...pick(mechanic, ['skills', 'serviceRadius', 'shopAddress', 'isApproved', 'rating', 'reviewCount', 'totalJobs']),
     totalJobs: await Job.countDocuments({ mechanicId: mechanic._id, status: 'completed' }), _id: String(mechanic._id), userId: mechanicUser
       ? { _id: String(mechanic.userId), ...pick(mechanicUser, ['name', 'phone']) } : String(mechanic.userId) };
-  const savedJob = { ...pick(job, ['status', 'location', 'description', 'aiDiagnosis', 'photos', 'vehicleId',
+  const savedJob = { ...pick(job, ['status', 'location', 'description', 'faultClass', 'aiDiagnosis', 'photos', 'vehicleId',
     'finalCost', 'agreedPricing', 'accounting', 'review', 'createdAt', 'updatedAt', 'statusVersion', 'statusChangedAt',
     'enRouteAt', 'arrivedAt', 'startedAt', 'completedAt', 'cancelledAt']), _id: String(job._id), userId: String(job.userId),
     mechanicId: String(job.mechanicId), acceptedBidId: String(job.acceptedBidId) };

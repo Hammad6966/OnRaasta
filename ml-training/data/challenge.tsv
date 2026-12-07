@@ -1,0 +1,57 @@
+label	language	kind	text
+flat_tire	en	known	I put air in it twice on this trip and the same tyre is nearly flat again.
+flat_tire	roman_ur	known	puncture wale tak pohanchne se pehle pichle tyre ki saari hawa nikal gai
+flat_tire	ur	known	سامنے والے پہیے کی ہوا ختم ہو گئی، سڑک کنارے کھڑا ہوں اور جیک بھی نہیں ہے۔
+flat_tire	mixed	known	tyre pressure light jal gayi aur front wheel ab bilkul pichka hua hai.
+dead_battery	en	known	Left the interior lamp on at work. The dash barely glows and the starter just chatters.
+dead_battery	roman_ur	known	khari gari ki cabin lights subah tak jalti rahi ab self ki awaz bhi kamzor hai
+dead_battery	ur	known	بیٹری چارج کر کے گاڑی چل پڑی لیکن اگلی صبح پھر اسٹارٹ کے وقت صرف ٹک ٹک ہوئی۔
+dead_battery	mixed	known	Dashboard faint hai, jump leads se start ho gayi magar apni battery pe crank nahi hoti.
+engine_overheating	en	known	Temperature warning came on during the climb and the needle stayed close to the red after I pulled over.
+engine_overheating	roman_ur	known	signal par khara tha to sui garam wali taraf chali gayi, chalne par thori neeche aayi
+engine_overheating	ur	known	انجن کا درجہ حرارت حد سے اوپر جا رہا ہے اور گرم ہونے کی بتی بار بار جلتی ہے۔
+engine_overheating	mixed	known	traffic mein temperature gauge red tak gaya, AC band kiya phir bhi engine garam hai
+oil_leak	en	known	The dipstick is below minimum and there are fresh greasy brown drips on my parking mat.
+oil_leak	roman_ur	known	halki service ke baad neeche kala chipchipa tel gir raha hai aur dipstick low hai
+oil_leak	ur	known	گاڑی جہاں کھڑی تھی وہاں تیل کا گہرا دھبہ ہے اور انجن آئل کم ہو رہا ہے۔
+oil_leak	mixed	known	Engine oil level girta ja raha hai, fresh oily trail sump ke neeche hai.
+brake_failure	en	known	I had to pump the pedal several times to slow down. It sank again at the next junction.
+brake_failure	roman_ur	known	pedal zor se dabaya lekin brake pakri nahi aur gari rukne mein bohat der lagi
+brake_failure	ur	known	بریک دبانے پر پیڈل نیچے چلا جاتا ہے اور پہلے کی طرح گاڑی نہیں رکتی۔
+brake_failure	mixed	known	Brake pedal soft ho gaya aur stopping distance achanak double lag rahi hai.
+transmission_issue	en	known	In drive the engine revs up but the car barely moves until the gear finally catches.
+transmission_issue	roman_ur	known	teesra gear dalte hi zor ka jhatka ata hai phir gear khud nikal jata hai
+transmission_issue	ur	known	ریورس لگانے میں بہت دیر ہوتی ہے اور لگتے ہی گاڑی جھٹکا دیتی ہے۔
+transmission_issue	mixed	known	Automatic gearbox drive se neutral jaisa ho jata hai jab accelerator dabata hoon.
+electrical_fault	en	known	The left indicators and instrument display keep cutting out together when I cross a bump, although the car starts normally.
+electrical_fault	roman_ur	known	naya fuse lagate hi wipers aur indicator phir band ho jate hain
+electrical_fault	ur	known	گاڑی چل جاتی ہے مگر ہیڈ لائٹس اور ڈیش کی روشنی ایک ساتھ جھپکنے لگتی ہیں۔
+electrical_fault	mixed	known	Fuse box se burning smell aati hai aur cabin electronics intermittent hain.
+fuel_problem	en	known	There's fuel in the tank but the engine starves under load and the pump makes an unusual whine.
+fuel_problem	roman_ur	known	tanki bharwai phir bhi fuel supply rukti hai aur gari race dete hi band hoti hai
+fuel_problem	ur	known	گاڑی میں پٹرول موجود ہے مگر فیول پمپ سے آواز آ رہی ہے اور انجن کو پٹرول نہیں مل رہا۔
+fuel_problem	mixed	known	Diesel filter choke lag raha hai, fuel pressure drops jab chadhai par load aata hai.
+ac_fault	en	known	The blower works on every speed but even on the coldest setting it blows warm air.
+ac_fault	roman_ur	known	dhoop mein AC chalaya fan chal raha hai magar hawa bilkul thandi nahi ho rahi
+ac_fault	ur	known	اے سی آن ہے لیکن کیبن میں گرم ہوا آتی ہے اور کمپریسر کی آواز بھی نہیں آتی۔
+ac_fault	mixed	known	AC cooling idle par bilkul gayab hai aur vents se garam hawa aa rahi hai.
+suspension_issue	en	known	The van rocks sideways over speed humps and there is a clunk from one rear corner.
+suspension_issue	roman_ur	known	gaddhe par pichla shock thak thak karta hai aur gari usi side baithti hai
+suspension_issue	ur	known	کھڈے سے گزرتے ہی اگلا حصہ زور سے اچھلتا ہے اور جھولا دیر تک رہتا ہے۔
+suspension_issue	mixed	known	Front strut se knock hai aur bump ke baad body bounce karti rehti hai.
+coolant_leak	en	known	The expansion tank keeps emptying and there's pink residue where the lower radiator hose joins.
+coolant_leak	roman_ur	known	coolant bharne ke baad pipe ke jor se phir rang wala pani tapak raha hai
+coolant_leak	ur	known	ریڈی ایٹر کے نیچے سبز قطرے نظر آئے اور کولنٹ کی سطح پھر کم ہو گئی۔
+coolant_leak	mixed	known	Coolant reservoir low hai aur radiator clamp ke paas pink liquid jama hai.
+unknown	en	ambiguous	It makes a noise sometimes. I haven't noticed anything else.
+unknown	roman_ur	ambiguous	gari bas band ho gayi dobara chal rahi hai wajeh pata nahi
+unknown	ur	ambiguous	گاڑی صحیح نہیں لگ رہی لیکن مجھے معلوم نہیں کہ مسئلہ کہاں ہے۔
+unknown	mixed	ambiguous	Warning show hui thi but icon ya symptom yaad nahi.
+unknown	en	ood	Can I update the address on my service receipt?
+unknown	roman_ur	ood	aaj mujhe gari dhulwani hai kitne paise lagenge
+unknown	ur	ood	مجھے ڈرائیونگ لائسنس کی درخواست کے بارے میں معلومات چاہیے۔
+unknown	mixed	ood	Profile pic change nahi ho rahi, upload button kidhar hai?
+unknown	en	ambiguous	The car smells odd after parking but I don't know where it comes from.
+unknown	roman_ur	ood	kal ki bus ka ticket book karna hai
+unknown	ur	ood	میرے فون کی اسکرین ٹوٹ گئی ہے، اسے ٹھیک کرانا ہے۔
+unknown	mixed	ambiguous	Engine light aur tyre light dono aayi hain, koi aur symptom check nahi kiya.

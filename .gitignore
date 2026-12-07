@@ -9,6 +9,9 @@ build/
 **/*firebase-adminsdk-*.json
 **/firebase-service-account.json
 /mobile/android/app/google-services.json
+/ai-service/model-artifacts/
+/ai-service/.diagnosis-*/
+/ai-service/.venv/
 
 /admin/.v01-test-build/
 /.task-temp/

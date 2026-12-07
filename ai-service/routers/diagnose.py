@@ -1,31 +1,32 @@
-from typing import Any
+import logging
+from ipaddress import ip_address
 
-from fastapi import APIRouter, File, Request, UploadFile
-from pydantic import BaseModel
+import anyio
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field, ValidationError, field_validator
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.requests import ClientDisconnect
+
+from diagnosis_model import ModelBusy, ModelUnavailable
+from image_diagnosis import InvalidPhoto, MAX_FILE_BYTES, SOURCE
 
 router = APIRouter(prefix="/diagnose", tags=["diagnose"])
+LOGGER = logging.getLogger(__name__)
+MAX_BODY_BYTES = 32 * 1024
 
-# ── Keyword map ───────────────────────────────────────────────────────────────
-
-FAULT_KEYWORDS: dict[str, list[str]] = {
-    "flat_tire":          ["flat", "tyre", "tire", "puncture", "wheel"],
-    "dead_battery":       ["battery", "start", "jump", "dead", "charge"],
-    "engine_overheating": ["hot", "overheat", "smoke", "temperature", "radiator"],
-    "oil_leak":           ["oil", "leak", "drip", "stain", "brown"],
-    "brake_failure":      ["brake", "stop", "squeak", "grinding"],
-    "transmission_issue": ["gear", "transmission", "clutch", "shift"],
-    "electrical_fault":   ["electric", "light", "fuse", "spark", "wire"],
-    "fuel_problem":       ["fuel", "petrol", "diesel", "empty", "gauge"],
-    "ac_fault":           ["ac", "cool", "air", "cold", "compressor"],
-    "suspension_issue":   ["bumpy", "suspension", "shock", "bounce"],
-    "coolant_leak":       ["coolant", "green", "radiator", "water"],
-}
-
-
-# ── Schemas ───────────────────────────────────────────────────────────────────
 
 class TextDiagnoseRequest(BaseModel):
-    text: str
+    text: str = Field(strict=True, min_length=1, max_length=2000)
+
+    @field_validator("text")
+    @classmethod
+    def non_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value or "\x00" in value:
+            raise ValueError("Provide a non-blank breakdown description")
+        return value
 
 
 class CostRange(BaseModel):
@@ -34,63 +35,143 @@ class CostRange(BaseModel):
 
 
 class TextDiagnoseResponse(BaseModel):
-    fault_class:    str
-    confidence:     float
-    cost_range:     CostRange
+    fault_class: str
+    confidence: float
+    cost_range: CostRange
     skill_required: str
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
+@router.post(
+    "/text", response_model=TextDiagnoseResponse,
+    responses={413: {"description": "Body exceeds 32 KiB"},
+               422: {"description": "Invalid breakdown description"},
+               503: {"description": "Text diagnosis is busy or unavailable"}},
+    openapi_extra={"requestBody": {"required": True, "content": {
+        "application/json": {"schema": TextDiagnoseRequest.model_json_schema()},
+    }}},
+)
+async def diagnose_text(request: Request) -> TextDiagnoseResponse:
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > MAX_BODY_BYTES:
+            raise HTTPException(413, "Diagnosis request body is too large")
+        payload.extend(chunk)
+    try:
+        body = TextDiagnoseRequest.model_validate_json(payload)
+    except ValidationError:
+        raise HTTPException(
+            422, "Send a JSON object with a non-blank text string of up to 2000 characters",
+        ) from None
 
-def _match_fault(text: str) -> str | None:
-    lowered = text.lower()
-    # A named fluid is more specific than generic "leak"/"cool" keywords.
-    # Preserve the keyword engine; do not report an oil leak for coolant.
-    if "coolant" in lowered:
-        return "coolant_leak"
-    for fault_class, keywords in FAULT_KEYWORDS.items():
-        if any(kw in lowered for kw in keywords):
-            return fault_class
-    return None
+    try:
+        fault_class, confidence = await request.app.state.diagnosis.predict(body.text)
+    except ModelBusy:
+        raise HTTPException(503, "Text diagnosis is busy", headers={"Retry-After": "1"}) from None
+    except ModelUnavailable:
+        raise HTTPException(503, "Text diagnosis model unavailable") from None
+    except Exception as error:
+        LOGGER.error("Text diagnosis failed (%s)", type(error).__name__)
+        raise HTTPException(503, "Text diagnosis inference failed") from None
+
+    entry = request.app.state.cost_ranges[fault_class]
+    return TextDiagnoseResponse(
+        fault_class=fault_class,
+        confidence=confidence,
+        cost_range=CostRange(min_pkr=entry["min_pkr"], max_pkr=entry["max_pkr"]),
+        skill_required=entry["skill_required"],
+    )
 
 
-# ── Routes ────────────────────────────────────────────────────────────────────
-
-@router.post("/text", response_model=TextDiagnoseResponse)
-async def diagnose_text(body: TextDiagnoseRequest, request: Request) -> Any:
-    cost_ranges: dict = request.app.state.cost_ranges
-
-    fault_class = _match_fault(body.text)
-
-    if fault_class:
-        entry = cost_ranges[fault_class]
-        return {
-            "fault_class":    fault_class,
-            "confidence":     0.85,
-            "cost_range":     {"min_pkr": entry["min_pkr"], "max_pkr": entry["max_pkr"]},
-            "skill_required": entry["skill_required"],
-        }
-
-    # No keyword match
-    unknown = cost_ranges["unknown"]
-    return {
-        "fault_class":    "unknown",
-        "confidence":     0.0,
-        "cost_range":     {"min_pkr": unknown["min_pkr"], "max_pkr": unknown["max_pkr"]},
-        "skill_required": unknown["skill_required"],
-    }
+def require_local_image_access(request: Request):
+    try:
+        local = request.client and ip_address(request.client.host).is_loopback
+    except ValueError:
+        local = False
+    if (not local or request.url.hostname not in {"127.0.0.1", "localhost", "::1", "10.0.2.2"} or
+            request.headers.get("origin") or "forwarded" in request.headers or
+            any(key.startswith("x-forwarded-") for key in request.headers)):
+        raise HTTPException(403, "Image diagnosis is restricted to local development")
 
 
-@router.post("/image")
-async def diagnose_image(images: list[UploadFile] = File(...)) -> dict:
-    # Mock response — real model integration goes here
-    return {
-        "detections": [
-            {
-                "class":      "flat_tire",
-                "confidence": 0.75,
-                "bbox":       [0, 0, 100, 100],
-            }
-        ],
-        "combined_fault_class": "flat_tire",
-    }
+@router.get("/image/status")
+async def image_status(request: Request):
+    require_local_image_access(request)
+    models = list(request.app.state.image_diagnosis.detectors)
+    return {"source": SOURCE, "available": bool(models), "models": models}
+
+
+class UploadTooLarge(MultiPartException):
+    pass
+
+
+async def bounded_image_stream(request):
+    size = 0
+    try:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > 3 * MAX_FILE_BYTES + 64 * 1024:
+                raise UploadTooLarge("Image request body exceeds the upload limit")
+            yield chunk
+    except ClientDisconnect as error:
+        raise MultiPartException("Image request disconnected") from error
+
+
+async def read_photos(request):
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "multipart/form-data":
+        raise HTTPException(415, "Send multipart/form-data with repeated images fields")
+    try:
+        form = await MultiPartParser(request.headers, bounded_image_stream(request),
+                                     max_files=3, max_fields=0).parse()
+    except UploadTooLarge as error:
+        raise HTTPException(413, error.message) from None
+    except (MultiPartException, ValueError):
+        raise HTTPException(422, "Provide one to three photos in images fields") from None
+    try:
+        items = form.multi_items()
+        if not items or any(name != "images" or not isinstance(file, UploadFile) for name, file in items):
+            raise HTTPException(422, "Provide one to three photos in images fields")
+        payloads = []
+        for _, file in items:
+            if file.size is not None and file.size > MAX_FILE_BYTES:
+                raise HTTPException(413, "Each photo must be at most 5 MiB")
+            payload = await file.read(MAX_FILE_BYTES + 1)
+            if len(payload) > MAX_FILE_BYTES:
+                raise HTTPException(413, "Each photo must be at most 5 MiB")
+            payloads.append(payload)
+        return payloads
+    finally:
+        await form.close()
+
+
+@router.post("/image", openapi_extra={"requestBody": {"required": True, "content": {
+    "multipart/form-data": {"schema": {"type": "object", "required": ["images"],
+        "properties": {"images": {"type": "array", "minItems": 1, "maxItems": 3,
+                                  "items": {"type": "string", "format": "binary"}}}}},
+}}})
+async def diagnose_image(request: Request):
+    require_local_image_access(request)
+    runtime = request.app.state.image_diagnosis
+    if not runtime.detectors:
+        raise HTTPException(503, "Image diagnosis model unavailable")
+    try:
+        runtime.uploads.acquire_nowait()
+    except anyio.WouldBlock:
+        raise HTTPException(503, "Image diagnosis is busy", headers={"Retry-After": "1"}) from None
+    try:
+        photos = await read_photos(request)
+        try:
+            runtime.slots.acquire_nowait()
+        except anyio.WouldBlock:
+            raise HTTPException(503, "AI inference is busy", headers={"Retry-After": "1"}) from None
+        try:
+            return await run_in_threadpool(runtime.predict, photos)
+        except InvalidPhoto as error:
+            raise HTTPException(422, str(error)) from None
+        except Exception as error:
+            LOGGER.error("Image diagnosis failed (%s)", type(error).__name__)
+            raise HTTPException(503, "Image diagnosis inference failed") from None
+        finally:
+            runtime.slots.release()
+    finally:
+        runtime.uploads.release()
