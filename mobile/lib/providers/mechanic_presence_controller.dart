@@ -362,19 +362,40 @@ class MechanicPresenceController extends ChangeNotifier {
     }
   }
 
-  void setForeground(bool value) {
+  void setForeground(bool value, {bool keepTransport = false}) {
     if (_disposed || foreground == value) return;
     foreground = value;
     if (!value) {
+      final wasOnline = online;
+      final registrationInFlight = busy;
       ++_generation;
       online = false;
       busy = false;
       _stopLocation();
       _clearFeed();
-      _closeTransport();
+      if (!keepTransport || registrationInFlight) {
+        _closeTransport();
+      } else if (wasOnline && socket.isConnected) {
+        _pauseDiscovery(_generation);
+      }
       _notify();
     } else if (wantsOnline) {
       _goOnline();
+    }
+  }
+
+  Future<void> _pauseDiscovery(int generation) async {
+    try {
+      final confirmation = await socket.request('mechanic:go_offline', {});
+      if (confirmation['isOnline'] != false ||
+          objectId(confirmation['mechanicId']) != mechanicId) {
+        throw const SocketFailure('Discovery pause was not confirmed.');
+      }
+    } catch (_) {
+      // Closing releases server presence if its explicit offline ACK was lost.
+      if (!_disposed && generation == _generation && !foreground) {
+        _closeTransport();
+      }
     }
   }
 

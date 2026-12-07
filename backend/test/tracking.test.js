@@ -151,6 +151,36 @@ test('explicit arrival stops tracking, clears the persisted point and never foll
   const r=await request(`/jobs/${ids.job}/location`,ids.driver);assert.equal(r.body.data.trackingAllowed,false);assert.equal(r.body.data.location,null);
   await assert.rejects(tracking.publish(actor,input(),null),e=>e.status===409);
 });
+test('configured arrival uses a fresh server-accepted fix and rejects a fabricated status payload', async t => {
+  const Notification = require('../src/models/Notification');
+  const save = t.mock.method(Notification, 'create', async event => ({
+    ...event, _id: ids.otherJob, createdAt: new Date(),
+  }));
+  const enqueue = t.mock.method(require('../src/services/fcm.service'), 'enqueue', () => {});
+  const previous = process.env.JOB_ARRIVAL_RADIUS_METERS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.JOB_ARRIVAL_RADIUS_METERS;
+    else process.env.JOB_ARRIVAL_RADIUS_METERS = previous;
+  });
+  process.env.JOB_ARRIVAL_RADIUS_METERS = '100';
+  assigned('en_route');
+  assert.equal((await change('arrived', ids.mechanicUser, { lat: 31, lng: 74 })).status, 400);
+  assert.equal((await change('arrived')).status, 409);
+  const past = Date.now() - 90000;
+  await tracking.publish(actor, input({ observedAt: new Date(past).toISOString() }), null, past);
+  assert.equal((await change('arrived')).status, 409);
+  const distant = Date.now() - 7000;
+  await tracking.publish(actor, input({ lat: 31.002, observedAt: new Date(distant).toISOString() }), null, distant);
+  assert.equal((await change('arrived')).status, 409);
+  await tracking.publish(actor, input(), null);
+  assert.equal(f.data().Job[0].status, 'en_route');
+  assert.equal(save.mock.callCount(), 0);
+  assert.equal((await change('arrived')).status, 200);
+  assert.equal(f.data().Job[0].latestMechanicLocation, null);
+  assert.equal(save.mock.callCount(), 1);
+  assert.equal(save.mock.calls[0].arguments[0].type, 'job_arrived');
+  assert.equal(enqueue.mock.calls[0].arguments[0].recipientId, ids.driver);
+});
 test('revocation or reassignment prevents disclosure of an earlier point',async()=>{
   assigned('en_route');await tracking.publish(actor,input(),null);f.data().Mechanic[0].isApproved=false;
   assert.equal((await request(`/jobs/${ids.job}/location`,ids.driver)).body.data.location,null);

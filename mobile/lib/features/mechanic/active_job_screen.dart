@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
@@ -7,6 +9,8 @@ import '../../providers/assignment_controller.dart';
 import '../../providers/job_tracking_publisher.dart';
 import '../../core/widgets/job_sharing_banner.dart';
 import '../../services/assignment_service.dart';
+import '../../services/auth_service.dart';
+import '../../services/driver_navigation.dart';
 import '../../services/socket_service.dart';
 import '../../core/widgets/assignment_state_banner.dart';
 import '../../core/theme/app_colors.dart';
@@ -46,6 +50,13 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
   String get _currentStatus => _booking.job['status'] as String;
   int get _stepIndex => _stepKeys.indexOf(_currentStatus);
   bool get _isLoading => _assignment.updating;
+  bool _navigating = false;
+  bool get _canNavigate =>
+      _assignment.verified &&
+      !_assignment.accessDenied &&
+      !_assignment.loading &&
+      !_isLoading &&
+      ['accepted', 'en_route'].contains(_currentStatus);
   @override
   void initState() {
     super.initState();
@@ -61,9 +72,12 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
 
   void _changed() {
     if (mounted) {
-      if (_assignment.verified)
-        (widget.tracking ?? JobTrackingPublisher.current)
-            ?.observeAssignment(_booking);
+      final publisher = widget.tracking ?? JobTrackingPublisher.current;
+      if (_assignment.verified) {
+        publisher?.observeAssignment(_booking);
+      } else if (!_assignment.loading) {
+        publisher?.stopForJob(_booking.jobId);
+      }
       setState(() {});
     }
   }
@@ -82,6 +96,69 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
   }
 
   Future<void> _updateStatus(String target) => _assignment.updateStatus(target);
+
+  Future<void> _navigateToDriver() async {
+    if (_navigating) return;
+    setState(() => _navigating = true);
+    final auth = AuthService.instance;
+    final epoch = auth.epoch;
+    final publisher = widget.tracking ?? JobTrackingPublisher.current;
+    var continued = false;
+    var launched = false;
+    bool current() =>
+        mounted &&
+        auth.epoch == epoch &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    void message(String text) {
+      if (!mounted || auth.epoch != epoch) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+
+    try {
+      await _assignment.reload();
+      if (!current()) return;
+      if (!_canNavigate) {
+        message(_assignment.error ??
+            'This assignment no longer allows navigation.');
+        return;
+      }
+      final destination = breakdownCoordinates(_booking.job['location']);
+      if (destination == null) {
+        message('The saved breakdown location is unavailable.');
+        return;
+      }
+      if (_currentStatus == 'en_route' &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android &&
+          publisher != null) {
+        try {
+          if (await Permission.notification.isGranted &&
+              current() &&
+              _canNavigate) {
+            continued = await publisher.continueWhileNavigating(_booking);
+          }
+        } catch (_) {
+          /* External navigation remains available without background sharing. */
+        }
+        if (!continued && current()) {
+          message(
+              'GPS sharing will pause outside OnRaasta. Check GPS and notification permissions to share during navigation.');
+        }
+      }
+      launched = await DriverNavigation.open(destination,
+          stillAuthorized: () =>
+              current() &&
+              _canNavigate &&
+              breakdownCoordinates(_booking.job['location']) == destination);
+      if (!launched && current()) {
+        message(
+            'Could not open directions. Check for a maps app or browser and try again.');
+      }
+    } finally {
+      if (continued && !launched) publisher?.stopContinuing();
+      if (mounted) setState(() => _navigating = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,6 +208,24 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
           JobSharingBanner(
               publisher: widget.tracking ?? JobTrackingPublisher.current,
               jobId: _booking.jobId),
+          if (['accepted', 'en_route'].contains(_currentStatus))
+            TextButton.icon(
+              onPressed: _navigating || _isLoading ? null : _navigateToDriver,
+              icon: const Icon(Icons.navigation_outlined),
+              label: Text(
+                  _navigating ? 'Opening directions…' : 'Navigate to Driver'),
+            ),
+          if (_currentStatus == 'en_route' &&
+              !kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.android)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Starting navigation can keep sharing your GPS until travel ends.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.darkTextSecondary),
+              ),
+            ),
           Expanded(
             child: SingleChildScrollView(
               child: Column(

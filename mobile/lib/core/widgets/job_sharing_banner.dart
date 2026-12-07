@@ -20,8 +20,14 @@ class JobSharingBanner extends StatelessWidget {
                   style: const TextStyle(color: AppColors.darkTextSecondary))),
           if (publisher != null)
             TextButton(
-                onPressed: publisher!.loading ? null : publisher!.reconcile,
-                child: const Text('Retry GPS'))
+                onPressed: publisher!.loading
+                    ? null
+                    : publisher!.continuingInBackground
+                        ? publisher!.stopContinuing
+                        : publisher!.reconcile,
+                child: Text(publisher!.continuingInBackground
+                    ? 'Foreground only'
+                    : 'Retry GPS'))
         ]));
     return publisher == null
         ? content()

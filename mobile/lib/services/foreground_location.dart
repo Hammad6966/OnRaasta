@@ -11,19 +11,28 @@ class GpsPoint {
   final double lat, lng;
   final DateTime observedAt;
   final double? accuracy;
-  GpsPoint(this.lat, this.lng, {DateTime? observedAt, this.accuracy})
+  final bool isMocked, continuedTracking;
+  GpsPoint(this.lat, this.lng,
+      {DateTime? observedAt,
+      this.accuracy,
+      this.isMocked = false,
+      this.continuedTracking = false})
       : observedAt = observedAt ?? DateTime.now();
-  bool get valid =>
-      lat.isFinite &&
-      lng.isFinite &&
-      lat.abs() <= 90 &&
-      lng.abs() <= 180 &&
-      !(lat == 0 && lng == 0);
+  bool get valid => !isMocked && validGpsCoordinates(lat, lng);
   bool get fresh =>
       valid &&
       DateTime.now().difference(observedAt).abs() < const Duration(seconds: 60);
   Map<String, dynamic> toJson() => {'lat': lat, 'lng': lng};
 }
+
+bool validGpsCoordinates(double? lat, double? lng) =>
+    lat != null &&
+    lng != null &&
+    lat.isFinite &&
+    lng.isFinite &&
+    lat.abs() <= 90 &&
+    lng.abs() <= 180 &&
+    !(lat == 0 && lng == 0);
 
 abstract class ForegroundLocation {
   Future<GpsPoint> current();
@@ -32,7 +41,7 @@ abstract class ForegroundLocation {
 }
 
 class DeviceForegroundLocation implements ForegroundLocation {
-  static final ForegroundLocation shared =
+  static final SharedForegroundLocation shared =
       SharedForegroundLocation(DeviceForegroundLocation());
   @override
   Future<GpsPoint> current() async {
@@ -55,7 +64,9 @@ class DeviceForegroundLocation implements ForegroundLocation {
           desiredAccuracy: LocationAccuracy.high,
           timeLimit: const Duration(seconds: 15));
       final point = GpsPoint(position.latitude, position.longitude,
-          observedAt: position.timestamp, accuracy: position.accuracy);
+          observedAt: position.timestamp,
+          accuracy: position.accuracy,
+          isMocked: position.isMocked);
       if (!point.fresh) {
         throw const LocationFailure(
             'GPS did not return a valid fresh position. Please retry outdoors.');
@@ -70,17 +81,27 @@ class DeviceForegroundLocation implements ForegroundLocation {
   }
 
   @override
-  Stream<GpsPoint> positions() {
-    final settings = defaultTargetPlatform == TargetPlatform.android
+  Stream<GpsPoint> positions({bool continued = false}) {
+    final settings = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
         ? AndroidSettings(
             accuracy: LocationAccuracy.high,
-            distanceFilter: 25,
-            intervalDuration: const Duration(seconds: 10))
+            distanceFilter: continued ? 0 : 25,
+            intervalDuration: const Duration(seconds: 10),
+            foregroundNotificationConfig: continued
+                ? const ForegroundNotificationConfig(
+                    notificationTitle: 'OnRaasta location sharing',
+                    notificationText: 'Sharing your location while en route.',
+                    notificationChannelName: 'OnRaasta trip tracking',
+                    setOngoing: true)
+                : null)
         : const LocationSettings(
             accuracy: LocationAccuracy.high, distanceFilter: 25);
     return Geolocator.getPositionStream(locationSettings: settings).map(
         (position) => GpsPoint(position.latitude, position.longitude,
-            observedAt: position.timestamp, accuracy: position.accuracy));
+            observedAt: position.timestamp,
+            accuracy: position.accuracy,
+            isMocked: position.isMocked,
+            continuedTracking: continued));
   }
 
   @override
@@ -94,10 +115,23 @@ class SharedForegroundLocation implements ForegroundLocation {
   late final _SharedStream<GpsPoint> _positions;
   late final _SharedStream<bool> _services;
   Future<GpsPoint>? _current;
+  bool _continued = false;
   SharedForegroundLocation(this.source) {
-    _positions = _SharedStream(source.positions);
+    _positions = _SharedStream(() {
+      final device = source;
+      return device is DeviceForegroundLocation
+          ? device.positions(continued: _continued)
+          : device.positions();
+    });
     _services = _SharedStream(source.serviceChanges);
   }
+
+  void setContinuedTracking(bool enabled) {
+    if (_continued == enabled) return;
+    _continued = enabled;
+    _positions.restart();
+  }
+
   @override
   Future<GpsPoint> current() async {
     final pending = _current ??= source.current();
@@ -142,6 +176,11 @@ class _SharedStream<T> {
     ++_generation;
     final old = _subscription;
     _subscription = null;
-    _stopped = old?.cancel() ?? Future.value();
+    if (old != null) _stopped = old.cancel();
+  }
+
+  void restart() {
+    _cancel();
+    if (controller.hasListener) _listen();
   }
 }

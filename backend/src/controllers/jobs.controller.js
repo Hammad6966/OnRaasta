@@ -5,6 +5,7 @@ const { canViewJob, sameId } = require('../services/access.service');
 const fail = require('../utils/http-error');
 const { withJobLock } = require('../services/job-tracking.service');
 const { transitionJob } = require('../services/job-lifecycle.service');
+const notifications = require('../services/notification-events.service');
 
 const createJob = async (req, res, next) => {
   try {
@@ -43,6 +44,7 @@ const updateStatus = async (req, res, next) => {
     const job = await withJobLock(req.params.id, async () => {
       const saved = await transitionJob(req.user, req.params.id, req.body);
       try { await publishJobStatus(saved); } catch { /* HTTP recovery. */ }
+      await notifications.jobStatus(saved);
       return saved;
     });
     // Notifications are post-commit hints. HTTP still reports a persisted success

@@ -10,6 +10,7 @@ import {
   Shield,
   BarChart2,
   AlertCircle,
+  Siren,
 } from 'lucide-react';
 import './globals.css';
 
@@ -19,6 +20,7 @@ const NAV = [
   { label: 'Verification', href: '/verification',icon: Shield          },
   { label: 'Analytics',    href: '/analytics',   icon: BarChart2       },
   { label: 'Disputes',     href: '/disputes',    icon: AlertCircle     },
+  { label: 'SOS Alerts',   href: '/sos',         icon: Siren           },
 ];
 
 const NO_SIDEBAR = ['/login'];

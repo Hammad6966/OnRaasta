@@ -166,6 +166,7 @@ async function decide(req, res, next) {
       return updated;
     });
     if (!m.isApproved) require('./presence.service').revoke(m._id);
+    await require('./notification-events.service').approval(m);
     try { await sockets.revokeMechanicPresence(m._id); await sockets.publishApproval(m); } catch { /* HTTP reload remains authoritative. */ }
     res.json({ success: true, data: safeMechanic(m) });
   } catch (e) { next(e); }

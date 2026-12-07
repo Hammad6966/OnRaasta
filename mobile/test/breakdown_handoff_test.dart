@@ -13,7 +13,9 @@ import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platf
 import 'package:onraasta/core/widgets/onraasta_button.dart';
 import 'package:onraasta/features/user/mechanics_found_screen.dart';
 import 'package:onraasta/features/user/report_breakdown_screen.dart';
+import 'package:onraasta/services/ai_service.dart';
 import 'package:onraasta/services/api_service.dart';
+import 'package:onraasta/services/breakdown_speech_service.dart';
 import 'package:onraasta/services/socket_service.dart';
 
 class _MapPlatform extends GoogleMapsFlutterPlatform {
@@ -48,12 +50,78 @@ ResponseBody _jsonResponse(dynamic body, {int status = 201}) =>
       Headers.contentTypeHeader: [Headers.jsonContentType]
     });
 
+class _Speech implements BreakdownSpeechService {
+  SpeechProblem? preparationError;
+  int cancels = 0, stops = 0, settings = 0;
+  String? finalWords, selectedLocale;
+  void Function(String, bool)? transcript;
+  ValueChanged<SpeechProblem>? failure;
+  VoidCallback? done;
+
+  @override
+  Future<List<SpeechLanguage>> prepare() async {
+    if (preparationError case final error?) throw error;
+    return breakdownSpeechLanguages(['en-US', 'ur_PK']);
+  }
+
+  @override
+  Future<void> listen({
+    required String locale,
+    required void Function(String words, bool isFinal) onText,
+    required VoidCallback onListening,
+    required VoidCallback onDone,
+    required ValueChanged<SpeechProblem> onError,
+  }) async {
+    selectedLocale = locale;
+    transcript = onText;
+    failure = onError;
+    done = onDone;
+    onListening();
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    if (finalWords case final words?) transcript?.call(words, true);
+    done?.call();
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancels++;
+  }
+
+  @override
+  Future<bool> openSettings() async {
+    settings++;
+    return true;
+  }
+}
+
+class _Diagnosis extends AiService {
+  final texts = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> diagnoseBreakdown(String text,
+      {CancelToken? cancelToken}) async {
+    texts.add(text);
+    return {
+      'fault_class': 'dead_battery',
+      'confidence': .88,
+      'cost_range': {'min_pkr': 700, 'max_pkr': 1600},
+      'skill_required': 'Electrician',
+    };
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _ApiAdapter adapter;
   late HttpClientAdapter originalAdapter;
   late GoogleMapsFlutterPlatform originalMaps;
   late GoRouter router;
+  late _Speech speech;
+  late _Diagnosis diagnosis;
   Map<String, dynamic>? receivedJob;
 
   setUp(() {
@@ -64,8 +132,13 @@ void main() {
     originalMaps = GoogleMapsFlutterPlatform.instance;
     GoogleMapsFlutterPlatform.instance = _MapPlatform();
     receivedJob = null;
+    speech = _Speech();
+    diagnosis = _Diagnosis();
     router = GoRouter(routes: [
-      GoRoute(path: '/', builder: (_, __) => const ReportBreakdownScreen()),
+      GoRoute(
+          path: '/',
+          builder: (_, __) =>
+              ReportBreakdownScreen(speech: speech, aiService: diagnosis)),
       GoRoute(
         path: '/mechanics-found',
         builder: (_, state) {
@@ -141,6 +214,135 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
     }
   }
+
+  Future<void> tapVoice(WidgetTester tester, Finder control) async {
+    await tester.ensureVisible(control);
+    await tester.pumpAndSettle();
+    await tester.tap(control);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> startVoice(WidgetTester tester) async {
+    await tapVoice(tester, find.byTooltip('Voice input'));
+    await tapVoice(tester, find.text('Start listening'));
+  }
+
+  String description(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+  test('voice language choices use only exposed English and Urdu locales', () {
+    expect(breakdownSpeechLanguages(['fr-FR', 'en_US']),
+        [(id: 'en_US', label: 'English')]);
+    expect(breakdownSpeechLanguages(['ur-IN', 'ur_PK', 'en-GB']),
+        [(id: 'en-GB', label: 'English'), (id: 'ur_PK', label: 'Urdu')]);
+    expect(breakdownSpeechLanguages(['fr-FR']), isEmpty);
+  });
+
+  testWidgets(
+      'voice adds the final transcript once and preserves edited description text',
+      (tester) async {
+    await openReport(tester);
+    await startVoice(tester);
+    expect(speech.selectedLocale, 'en-US');
+    speech.transcript?.call('Car will', false);
+    await tester.pump(const Duration(seconds: 1));
+    speech.transcript?.call('Car will not start', false);
+    await tester.pump(const Duration(seconds: 1));
+    expect(diagnosis.texts, isEmpty);
+    expect(description(tester), 'SOS');
+
+    speech.finalWords = 'Car will not start';
+    await tapVoice(tester, find.widgetWithText(TextButton, 'Stop listening'));
+    expect(speech.stops, 1);
+    expect(description(tester), 'SOS');
+    final accept = find.text('Add to description');
+    await tester.ensureVisible(accept);
+    await tester.pumpAndSettle();
+    await tester.tap(accept);
+    await tester.pump();
+    expect(description(tester), 'SOS\nCar will not start');
+    expect(diagnosis.texts, isEmpty);
+    await tester.pump(const Duration(milliseconds: 799));
+    expect(diagnosis.texts, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(diagnosis.texts, ['SOS\nCar will not start']);
+    expect(find.textContaining('Electrician'), findsOneWidget);
+    expect(adapter.requests, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('voice reports denied permissions and speech service failure',
+      (tester) async {
+    await openReport(tester);
+    speech.preparationError = SpeechProblem.blocked;
+    await tapVoice(tester, find.byTooltip('Voice input'));
+    expect(find.text(SpeechProblem.blocked.message), findsOneWidget);
+    await tapVoice(tester, find.text('Open Settings'));
+    expect(speech.settings, 1);
+    speech.preparationError = null;
+    await tapVoice(tester, find.text('Retry voice input'));
+    await tapVoice(tester, find.byType(DropdownButton<String>));
+    await tester.tap(find.text('Urdu').last);
+    await tester.pumpAndSettle();
+    await tapVoice(tester, find.text('Start listening'));
+    expect(speech.selectedLocale, 'ur_PK');
+    speech.failure?.call(SpeechProblem.language);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('English selected.'), findsOneWidget);
+    await tapVoice(tester, find.text('Start listening'));
+    expect(speech.selectedLocale, 'en-US');
+    speech.failure?.call(SpeechProblem.network);
+    await tester.pumpAndSettle();
+    expect(find.text(SpeechProblem.network.message), findsOneWidget);
+    expect(description(tester), 'SOS');
+    expect(diagnosis.texts, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('voice cancels on demand, in the background, and on disposal',
+      (tester) async {
+    await openReport(tester);
+    await startVoice(tester);
+    final delayed = speech.transcript!;
+    delayed('Discard this', false);
+    await tester.pumpAndSettle();
+    await tapVoice(tester, find.text('Cancel voice input'));
+    expect(speech.cancels, 1);
+    delayed('Late final words', true);
+    await tester.pumpAndSettle();
+    expect(description(tester), 'SOS');
+
+    await startVoice(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(speech.cancels, 2);
+    expect(find.text('Add to description'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await startVoice(tester);
+    await finish(tester);
+    expect(speech.cancels, 3);
+    expect(diagnosis.texts, isEmpty);
+  });
+
+  testWidgets('voice times out without applying empty or unconfirmed text',
+      (tester) async {
+    await openReport(tester);
+    await startVoice(tester);
+    await tester.pump(const Duration(seconds: 25));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(speech.stops, 1);
+    expect(find.text(SpeechProblem.timeout.message), findsOneWidget);
+    expect(find.text('Add to description'), findsNothing);
+    expect(description(tester), 'SOS');
+    expect(diagnosis.texts, isEmpty);
+    await finish(tester);
+  });
 
   testWidgets('passes the complete saved job and real ID to the route',
       (tester) async {

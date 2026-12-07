@@ -86,7 +86,13 @@ module.exports = {
   profile: check(v => only(v, ['name', 'email', 'emergencyContacts']) &&
     (v.name === undefined || text(v.name, 2, 100)) &&
     (v.email === undefined || text(v.email, 3, 254) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) &&
-    (v.emergencyContacts === undefined || Array.isArray(v.emergencyContacts) && v.emergencyContacts.length <= 5 && new Set(v.emergencyContacts.map(c => c?.phone)).size === v.emergencyContacts.length &&
-      v.emergencyContacts.every(c => only(c, ['name', 'phone']) && text(c.name, 1, 100) &&
-        typeof c.phone === 'string' && /^\+?\d{10,15}$/.test(c.phone))), 'Invalid profile'),
+    (v.emergencyContacts === undefined || validContacts(v.emergencyContacts)), 'Invalid profile or emergency contacts'),
 };
+
+function validContacts(contacts) {
+  const { contactPhone } = require('../utils/emergency-contact');
+  return Array.isArray(contacts) && contacts.length <= 5 &&
+    contacts.every(c => only(c, ['name', 'phone', 'relationship']) && text(c.name, 1, 100) &&
+      contactPhone(c.phone) && (c.relationship === undefined || text(c.relationship, 0, 60))) &&
+    new Set(contacts.map(c => contactPhone(c.phone))).size === contacts.length;
+}

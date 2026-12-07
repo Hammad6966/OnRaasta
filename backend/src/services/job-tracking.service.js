@@ -2,7 +2,7 @@ const Job = require('../models/Job');
 const Mechanic = require('../models/Mechanic');
 const User = require('../models/User');
 const { approvedMechanic, canViewJob, sameId, idPattern, authenticateAccessToken } = require('./access.service');
-const { haversine } = require('./presence.service');
+const { haversine, validCoordinates } = require('./presence.service');
 const fail = require('../utils/http-error');
 const FRESH_MS = 60000, RETAIN_MS = 600000, PERSIST_MS = 15000, MIN_MS = 5000;
 const cache = new Map(), queues = new Map(), attempts = new Map();
@@ -21,6 +21,23 @@ function canonical(job, point) {
 function usable(job, point, now) {
   return point && sameId(point.mechanicId, job.mechanicId) && sameId(point.acceptedBidId, job.acceptedBidId) &&
     now - new Date(point.receivedAt).getTime() < RETAIN_MS && new Date(point.expiresAt).getTime() > now;
+}
+
+function requireArrivalProximity(job, radius, now = Date.now()) {
+  if (!validCoordinates(job.location)) throw fail(409, 'The saved breakdown location is unavailable.');
+  const cached = cache.get(String(job._id))?.point;
+  const point = [cached, job.latestMechanicLocation]
+    .filter(point => usable(job, point, now))
+    .sort((a, b) => new Date(b.observedAt) - new Date(a.observedAt))[0];
+  const age = point ? now - new Date(point.observedAt).getTime() : NaN;
+  if (!(age >= -10000 && age <= FRESH_MS) || !validCoordinates(point) ||
+      !Number.isFinite(point.accuracy) || point.accuracy < 0 || point.accuracy > 100) {
+    throw fail(409, 'Arrival requires a recent, accurate GPS update. Wait for confirmed sharing and try again.');
+  }
+  const distance = haversine(job.location.lat, job.location.lng, point.lat, point.lng) * 1000;
+  if (distance + point.accuracy > radius) {
+    throw fail(409, `Arrival requires a GPS fix within ${radius} m of the breakdown, including GPS uncertainty.`);
+  }
 }
 async function publish(user, data, io, now = Date.now()) {
   // Identity/relay fields are never accepted from clients, even authenticated mechanics.
@@ -108,4 +125,5 @@ async function sweep(now = Date.now()) {
   await Job.updateMany({ 'latestMechanicLocation.expiresAt': { $lte: new Date(now) } },
     { $set: { latestMechanicLocation: null } }, { timestamps: false });
 }
-module.exports = { publish, latest, sweep, clearJob, withJobLock, clearCache: () => { cache.clear(); attempts.clear(); } };
+module.exports = { publish, latest, sweep, clearJob, withJobLock, requireArrivalProximity,
+  clearCache: () => { cache.clear(); attempts.clear(); } };

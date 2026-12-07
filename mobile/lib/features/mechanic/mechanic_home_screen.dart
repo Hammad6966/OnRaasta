@@ -20,6 +20,7 @@ import '../../services/socket_service.dart';
 import 'mechanic_earnings_screen.dart';
 import 'mechanic_profile_edit.dart';
 import '../../services/profile_service.dart';
+import '../shared/notifications_screen.dart';
 
 // ── Dark map style ─────────────────────────────────────────────────────────────
 
@@ -91,7 +92,9 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
                 gps: DeviceForegroundLocation.shared,
                 assignments: AssignmentService.instance.active,
                 profile: MechanicService.instance.profile,
-                token: AuthService.instance.getAccessToken)
+                token: AuthService.instance.getAccessToken,
+                setContinuedTracking:
+                    DeviceForegroundLocation.shared.setContinuedTracking)
             : null);
     if (_tracking != null) {
       JobTrackingPublisher.current = _tracking;
@@ -123,7 +126,8 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
       _tracking?.setForeground(false);
-      _presence.setForeground(false);
+      _presence.setForeground(false,
+          keepTransport: _tracking?.continuingInBackground ?? false);
     }
   }
 
@@ -225,19 +229,10 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
           ),
 
           // Top-right: notification icon
-          Positioned(
+          const Positioned(
             top: 12,
             right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xD9050A14),
-                border: Border.all(color: AppColors.darkBorder),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.notifications_outlined,
-                  color: Colors.white, size: 20),
-            ),
+            child: NotificationBell(),
           ),
 
           // Bottom-left: active requests count

@@ -39,6 +39,7 @@ const userSchema = new mongoose.Schema(
       {
         name:  { type: String },
         phone: { type: String },
+        relationship: { type: String, trim: true, maxlength: 60 },
       },
     ],
     failedLoginAttempts: { type: Number, default: 0 },

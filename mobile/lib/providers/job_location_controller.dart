@@ -27,12 +27,15 @@ class JobLocationController extends ChangeNotifier {
     if (!foreground) return 'Location paused outside foreground';
     if (_denied) return 'Location access unavailable. Refresh the saved job.';
     if (!eligible) return 'Location sharing is available while en route';
-    if (error != null) return error!;
-    if (_point == null) return 'Waiting for mechanic location';
+    if (_point == null) {
+      if (!socket.isConnected) return 'Offline — no mechanic location received';
+      return error ?? 'Waiting for mechanic location';
+    }
     final observed = _point!.observedAt.toLocal();
     final time =
         '${observed.hour.toString().padLeft(2, '0')}:${observed.minute.toString().padLeft(2, '0')}:${observed.second.toString().padLeft(2, '0')}';
     if (!socket.isConnected) return 'Offline — last observation $time';
+    if (error != null) return 'Location unavailable — last observation $time';
     if (!_point!.fresh(clock())) {
       return 'Location stale — last observation $time';
     }

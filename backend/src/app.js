@@ -16,7 +16,12 @@ app.get('/ready', async (req, res) => {
 });
 app.use(cors({ origin: require('./utils/cors-origins')() }));
 app.use(helmet());
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
+if (process.env.NODE_ENV !== 'test') app.use(morgan('dev', {
+  skip: req => req.path === '/share' || req.path.startsWith('/share/'),
+}));
+const sharing = require('./routes/location-shares.routes');
+const sos = require('./routes/sos.routes');
+app.use('/share', sharing.publicShare);
 app.use('/api', apiLimiter);
 app.use('/api', (req, res, next) => {
   if (process.env.INFRA_READ_ONLY === 'true' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -30,6 +35,11 @@ app.use('/api/users', require('./routes/users.routes'));
 app.use('/api/mechanics', require('./routes/mechanics.routes'));
 app.use('/api/jobs', require('./routes/jobs.routes'));
 app.use('/api/bids', require('./routes/bids.routes'));
+app.use('/api/notifications', require('./routes/notifications.routes'));
+app.use('/api/push-devices', require('./routes/push-devices.routes'));
+app.use('/api/location-shares', sharing.router);
+app.use('/api/sos', sos.router);
+app.use('/api/admin/sos', sos.admin);
 app.use('/api/admin', require('./routes/admin.routes'));
 app.use(require('./middleware/error.middleware'));
 module.exports = app;

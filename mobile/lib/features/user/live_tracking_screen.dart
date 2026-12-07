@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -8,11 +10,14 @@ import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import '../../providers/assignment_controller.dart';
 import '../../providers/job_location_controller.dart';
+import '../../providers/job_tracking_publisher.dart' show distanceMeters;
+import '../../services/driver_navigation.dart';
 import '../../services/job_location_service.dart';
 import '../../services/assignment_service.dart';
 import '../../services/socket_service.dart';
 import '../../core/widgets/assignment_state_banner.dart';
 import '../shared/job_contact_actions.dart';
+import 'safety_screen.dart';
 
 // ── Dark map style (same as M05) ──────────────────────────────────────────────
 
@@ -47,6 +52,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
     with WidgetsBindingObserver {
   GoogleMapController? _mapController;
   bool _progressScheduled = false;
+  bool _fittedMechanic = false;
   late final JobLocationController _tracking;
   late final AssignmentDetailController _assignment;
   AcceptedBooking get _booking => _assignment.booking;
@@ -87,12 +93,28 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
   }
 
   void _locationChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _fitInitialMechanic();
+  }
+
+  void _fitInitialMechanic() {
+    if (_fittedMechanic ||
+        _mapController == null ||
+        _userPosition == null ||
+        _tracking.location == null) {
+      return;
+    }
+    _fittedMechanic = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _recenter();
+    });
   }
 
   void _changed() {
     if (mounted) {
       setState(_updatePosition);
+      _fitInitialMechanic();
       if (!_progressScheduled &&
           _assignment.verified &&
           !_assignment.accessDenied &&
@@ -114,14 +136,10 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
   }
 
   void _updatePosition() {
-    _userPosition = null;
-    final location = objectMap(_booking.job['location']);
-    final lat = finiteNumber(location['lat']);
-    final lng = finiteNumber(location['lng']);
-    if (lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180) {
-      _userPosition = LatLng(lat, lng);
-    }
-    // The breakdown coordinate is saved data; only authorized observations move the mechanic marker.
+    final point = _assignment.verified && !_assignment.accessDenied
+        ? breakdownCoordinates(_booking.job['location'])
+        : null;
+    _userPosition = point == null ? null : LatLng(point.lat, point.lng);
   }
 
   @override
@@ -149,12 +167,54 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
     super.dispose();
   }
 
-  void _recenter() {
+  Future<void> _recenter() async {
+    final controller = _mapController;
+    if (controller == null) return;
+    final breakdown = _userPosition;
     final point = _tracking.location;
-    final target = point == null
-        ? _userPosition ?? _fallback
-        : LatLng(point.lat, point.lng);
-    _mapController?.animateCamera(CameraUpdate.newLatLngZoom(target, 14));
+    final mechanic = point == null ? null : LatLng(point.lat, point.lng);
+    final target = breakdown ?? mechanic;
+    if (target == null) return;
+    try {
+      if (breakdown == null ||
+          mechanic == null ||
+          distanceMeters(breakdown.latitude, breakdown.longitude,
+                  mechanic.latitude, mechanic.longitude) <
+              20) {
+        await controller.animateCamera(CameraUpdate.newLatLngZoom(target, 15));
+      } else {
+        final west = math.min(breakdown.longitude, mechanic.longitude);
+        final east = math.max(breakdown.longitude, mechanic.longitude);
+        final crossesDateLine = east - west > 180;
+        await controller.animateCamera(CameraUpdate.newLatLngBounds(
+            LatLngBounds(
+              southwest: LatLng(math.min(breakdown.latitude, mechanic.latitude),
+                  crossesDateLine ? east : west),
+              northeast: LatLng(math.max(breakdown.latitude, mechanic.latitude),
+                  crossesDateLine ? west : east),
+            ),
+            32));
+      }
+    } catch (_) {
+      // The native map can still be laying out or closing. The control can retry.
+    }
+  }
+
+  String? get _distanceLabel {
+    final breakdown = _userPosition;
+    final mechanic = _tracking.location;
+    if (breakdown == null || mechanic == null) return null;
+    final distance = distanceMeters(
+        breakdown.latitude, breakdown.longitude, mechanic.lat, mechanic.lng);
+    final formatted = distance < 1000
+        ? '${distance.round()} m'
+        : '${(distance / 1000).toStringAsFixed(1)} km';
+    final fresh = _tracking.socket.isConnected &&
+        _tracking.error == null &&
+        mechanic.fresh(_tracking.clock());
+    return fresh
+        ? '$formatted straight-line distance'
+        : '$formatted straight-line from last known location';
   }
 
   // ── Map markers & polyline ─────────────────────────────────────────────────
@@ -176,7 +236,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
           position: user,
           icon: BitmapDescriptor.defaultMarkerWithHue(210),
           infoWindow: const InfoWindow(title: 'Breakdown location'),
-          zIndex: 2,
+          zIndexInt: 2,
         ),
     };
   }
@@ -184,6 +244,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
   @override
   Widget build(BuildContext context) {
     final center = _userPosition ?? _fallback;
+    final screen = MediaQuery.of(context);
 
     if (_assignment.accessDenied) {
       return Scaffold(
@@ -204,12 +265,16 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
             zoomControlsEnabled: false,
             mapToolbarEnabled: false,
             compassEnabled: false,
-            onMapCreated: (c) async {
+            style: _darkMapStyle,
+            padding: EdgeInsets.only(
+              top: math.min(110 + screen.padding.top, screen.size.height * .22),
+              bottom: math.min(
+                  315 + screen.padding.bottom, screen.size.height * .60),
+            ),
+            onMapCreated: (c) {
               _mapController = c;
-              await c.setMapStyle(_darkMapStyle);
-              if (_userPosition != null) {
-                c.animateCamera(CameraUpdate.newLatLngZoom(_userPosition!, 14));
-              }
+              _fitInitialMechanic();
+              if (!_fittedMechanic) _recenter();
             },
           ),
 
@@ -270,6 +335,12 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                       ),
                     ),
                     StatusBadge(status: _booking.job['status'] as String),
+                    IconButton(
+                      tooltip: 'Emergency safety',
+                      icon: const Icon(Icons.sos, color: AppColors.darkError),
+                      onPressed: () => context.push('/safety',
+                          extra: _assignment.verified ? _booking.jobId : null),
+                    ),
                   ],
                 ),
               ),
@@ -284,10 +355,13 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
               child: SafeArea(
                   child: Align(
                       alignment: Alignment.centerLeft,
-                      child: TextButton(
-                          onPressed:
-                              _tracking.foreground ? _tracking.retry : null,
-                          child: const Text('Refresh mechanic location'))))),
+                      child: Wrap(children: [
+                        TextButton(
+                            onPressed:
+                                _tracking.foreground ? _tracking.retry : null,
+                            child: const Text('Refresh mechanic location')),
+                        const SafetyShareIndicator(),
+                      ])))),
           Positioned(
               top: 92,
               left: 12,
@@ -298,33 +372,28 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
             bottom: 0,
             left: 0,
             right: 0,
-            child: _buildBottomSheet(),
-          ),
-
-          // ── Layer 4: Recenter FAB ──────────────────────────────────────────
-          Positioned(
-            bottom: 280,
-            right: 16,
-            child: GestureDetector(
-              onTap: _recenter,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.darkPrimary,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.darkPrimary.withOpacity(0.4),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 16, bottom: 12),
+                  child: Material(
+                    color: AppColors.darkPrimary,
+                    borderRadius: BorderRadius.circular(12),
+                    child: IconButton(
+                      tooltip: 'Recenter tracking map',
+                      onPressed:
+                          _userPosition == null && _tracking.location == null
+                              ? null
+                              : _recenter,
+                      icon: const Icon(Icons.my_location_rounded,
+                          color: Colors.white, size: 20),
                     ),
-                  ],
+                  ),
                 ),
-                child: const Icon(Icons.my_location_rounded,
-                    color: Colors.white, size: 20),
               ),
-            ),
+              _buildBottomSheet(),
+            ]),
           ),
         ],
       ),
@@ -358,7 +427,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                     width: 52,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: AppColors.darkPrimary.withOpacity(0.15),
+                      color: AppColors.darkPrimary.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Icon(Icons.build_circle_rounded,
@@ -400,7 +469,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       const Text(
-                        'Mechanic ETA estimate',
+                        'ETA from mechanic’s offer',
                         style: TextStyle(
                           color: AppColors.darkTextSecondary,
                           fontFamily: 'DM Sans',
@@ -421,6 +490,13 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                 ],
               ),
 
+              if (_distanceLabel case final distance?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(distance,
+                      style:
+                          const TextStyle(color: AppColors.darkTextSecondary)),
+                ),
               const SizedBox(height: 16),
               const Divider(color: AppColors.darkBorder, height: 1),
               const SizedBox(height: 16),

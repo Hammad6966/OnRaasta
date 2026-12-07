@@ -6,7 +6,9 @@ build/
 *.pyc
 .flutter-plugins
 .flutter-plugins-dependencies
-backend/firebase-service-account.json
+**/*firebase-adminsdk-*.json
+**/firebase-service-account.json
+/mobile/android/app/google-services.json
 
 /admin/.v01-test-build/
 /.task-temp/

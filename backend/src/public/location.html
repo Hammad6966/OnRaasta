@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>OnRaasta shared location</title>
+  <style>
+    body { background:#050a14; color:#f8fafc; font:1rem/1.6 system-ui,sans-serif; margin:0; padding:2rem 1rem }
+    main { max-width:31rem; margin:auto; padding:1.5rem; border:1px solid #1e3a5f; border-radius:1rem; background:#0f2040 }
+    h1 { font-size:1.55rem; margin:0 0 1rem }
+    #updated { color:#cbd5e1 }
+    a { color:#bfdbfe; font-weight:600 }
+  </style>
+  <script src="/share/location.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>OnRaasta shared location</h1>
+    <p id="status" role="status">Checking sharing link…</p>
+    <p id="updated"></p>
+    <a id="map" hidden rel="noopener noreferrer" target="_blank">Open latest point in Maps</a>
+    <p>Keep this link private. The driver can end sharing at any time.</p>
+    <noscript>Enable JavaScript to check this temporary location link.</noscript>
+  </main>
+</body>
+</html>

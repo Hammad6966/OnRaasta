@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Vehicle = require('../models/Vehicle');
 const Job = require('../models/Job');
 const fail = require('../utils/http-error');
+const { contactPhone } = require('../utils/emergency-contact');
 const fields = 'name email phone role isVerified createdAt vehicleIds emergencyContacts photo';
 exports.getProfile = async (req, res, next) => {
   try { const user = await User.findById(req.user.id).select(fields);
@@ -21,7 +22,10 @@ exports.updateProfile = async (req, res, next) => {
       if (other) throw fail(409, 'Email is already in use');
     }
     if (req.body.emergencyContacts !== undefined && req.user.role !== 'user') throw fail(403, 'Driver access required for emergency contacts');
-    if (req.body.emergencyContacts !== undefined) patch.emergencyContacts = req.body.emergencyContacts.map(c => ({ name: c.name.trim(), phone: c.phone }));
+    if (req.body.emergencyContacts !== undefined) patch.emergencyContacts = req.body.emergencyContacts.map(c => ({
+      name: c.name.trim(), phone: contactPhone(c.phone),
+      ...(c.relationship?.trim() ? { relationship: c.relationship.trim() } : {}),
+    }));
     const user = await User.findByIdAndUpdate(req.user.id, { $set: patch }, { new: true, runValidators: true }).select(fields);
     if (!user) throw fail(404, 'Account not found');
     res.json({ success: true, data: user });

@@ -9,6 +9,38 @@ let io;
 const presence = require('../services/presence.service');
 const tracking = require('../services/job-tracking.service');
 const getIo = () => io;
+const sosEvents = ['sos:triggered', 'sos:changed'];
+async function publishSos(alert) {
+  if (!io) return;
+  const hint = { alertId: String(alert._id), status: alert.status };
+  const room = `user_${alert.userId}`;
+  const adminSockets = io.of('/admin').sockets.values();
+  const ownerSockets = [...(io.sockets.adapter.rooms.get(room) ?? [])]
+    .map(id => io.sockets.sockets.get(id)).filter(Boolean);
+  for (const socket of [...adminSockets, ...ownerSockets]) {
+    try {
+      const actor = await authenticateAccessToken(socket.handshake.auth?.token);
+      if ((actor.role === 'admin' && socket.nsp.name === '/admin') ||
+          (actor.role === 'user' && sameId(actor.id, alert.userId) && socket.rooms.has(room))) {
+        socket.emit('sos:changed', hint);
+      }
+    } catch { socket.disconnect(true); }
+  }
+}
+async function publishNotification(recipientId, role, payload) {
+  if (!io) return;
+  const room = `user_${recipientId}`;
+  for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
+    const socket = io.sockets.sockets.get(socketId);
+    if (!socket?.connected) continue;
+    try {
+      const actor = await authenticateAccessToken(socket.handshake.auth?.token);
+      if (actor.role === role && sameId(actor.id, recipientId) && socket.connected && socket.rooms.has(room)) {
+        socket.emit('notification:new', payload);
+      }
+    } catch { /* Expired or revoked sessions recover history after signing in. */ }
+  }
+}
 function revokeSession(sid) {
   if (!io) return;
   for (const namespace of io._nsps.values()) {
@@ -107,6 +139,7 @@ function initSocket(server) {
   admins.on('connection', socket => {
     const timer = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.user.exp * 1000 - Date.now()));
     timer.unref();
+    for (const event of sosEvents) bind(socket, event, async () => { throw fail(403, 'Server-generated event only'); });
     socket.on('disconnect', () => clearTimeout(timer));
   });
   io.on('connection', socket => {
@@ -130,19 +163,10 @@ function initSocket(server) {
     bind(socket, 'job:mechanic_location', (data, user) => tracking.publish(user, data, io));
     for (const event of ['job:created', 'job:new_request', 'bid:new', 'bid:accepted',
       'job:assigned', 'job:unavailable', 'bid:declined',
-      'job:status_changed', 'doc:status_update', 'mechanic:approval_changed', 'chat:new']) {
+      'job:status_changed', 'doc:status_update', 'mechanic:approval_changed', 'chat:new',
+      'notification:new', 'notification:read', 'notification:read-all', ...sosEvents]) {
       bind(socket, event, async () => { throw fail(403, 'Server-generated event only'); });
     }
-    bind(socket, 'sos:triggered', async (data, user) => {
-      if (!coordinates(data)) throw fail(400, 'Invalid SOS coordinates');
-      for (const admin of admins.sockets.values()) {
-        try {
-          const account = await authenticateAccessToken(admin.handshake.auth?.token);
-          if (account.role !== 'admin') throw fail(403, 'Admin access required');
-          admin.emit('sos:triggered', { userId: user.id, lat: data.lat, lng: data.lng });
-        } catch { admin.disconnect(true); }
-      }
-    });
     socket.on('disconnect', () => { clearTimeout(timer); presence.disconnect(socket.id); });
   });
   return io;
@@ -157,9 +181,9 @@ async function broadcastJobToMechanics(jobData) {
   // Saved HTTP job data is authoritative, including its location and open state.
   const job = await Job.findById(jobData.jobId);
   if (!job || !['pending', 'bidding'].includes(job.status) || job.acceptedBidId || !coordinates(job.location)) return;
-  for (const { entry, distance } of await presence.nearby(job.location.lat, job.location.lng)) {
-    if (presence.current(entry)) io.to(entry.socket.id).emit('job:new_request', jobPayload(job, distance));
-  }
+  await require('../services/notification-events.service').nearbyRequests(job, (entry, distance) => {
+    io.to(entry.socket.id).emit('job:new_request', jobPayload(job, distance));
+  });
 }
 async function publishAssignment(acceptedBid) {
   if (!io) return;
@@ -218,4 +242,4 @@ async function publishJobStatus(job) {
     changedAt: job.statusChangedAt, ...(job.updatedAt ? { updatedAt: job.updatedAt } : {}) };
   io.to(rooms).emit('job:status_changed', payload);
 }
-module.exports = { revokeAccount, publishApproval, revokeSession, initSocket, getIo, broadcastJobToMechanics, revokeMechanicPresence, jobPayload, publishAssignment, publishJobStatus };
+module.exports = { revokeAccount, publishApproval, publishNotification, publishSos, revokeSession, initSocket, getIo, broadcastJobToMechanics, revokeMechanicPresence, jobPayload, publishAssignment, publishJobStatus };

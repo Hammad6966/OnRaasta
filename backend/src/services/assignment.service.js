@@ -69,8 +69,27 @@ async function opportunity(req, res, next) {
     const job = await Job.findById(req.params.id);
     if (!job) throw fail(404, 'Job not found');
     // Only availability is public to bidders; no assigned customer data.
-    res.json({ success: true, data: { jobId: String(job._id),
-      isOpen: ['pending', 'bidding'].includes(job.status) && !job.acceptedBidId } });
+    const isOpen = ['pending', 'bidding'].includes(job.status) && !job.acceptedBidId;
+    const data = { jobId: String(job._id), isOpen };
+    if (req.query.details === 'true' && isOpen) {
+      const presence = require('./presence.service');
+      const nearby = await presence.nearby(job.location.lat, job.location.lng);
+      const match = nearby.find(({ entry, user }) => sameId(user.id, req.user.id) && presence.current(entry));
+      if (!match) throw fail(403, 'Go online within your service radius to view this request');
+      // Recheck after the presence queries before returning open-request details.
+      const fresh = await Job.findById(job._id);
+      if (!fresh || !['pending', 'bidding'].includes(fresh.status) || fresh.acceptedBidId) {
+        data.isOpen = false;
+      } else {
+        const { entry } = match;
+        const distance = presence.haversine(entry.lat, entry.lng, fresh.location.lat, fresh.location.lng);
+        if (!presence.current(entry) || !presence.isOnline(entry.mechanicId) || distance > entry.serviceRadius) {
+          throw fail(403, 'Go online within your service radius to view this request');
+        }
+        data.request = require('../socket/socket').jobPayload(fresh, distance);
+      }
+    }
+    res.json({ success: true, data });
   } catch (err) { next(err); }
 }
 module.exports = { assignmentFor, getAssignment, listAssignments, opportunity, activeStatuses };

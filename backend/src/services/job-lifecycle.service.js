@@ -18,7 +18,10 @@ async function transitionJob(user, id, input) {
       const account = await User.findOneAndUpdate({ _id: user.id, role: user.role, isActive: true, isVerified: true },
         { $inc: { __v: 1 } }, { new: true, session });
       if (!account) throw fail(403, 'Account is inactive or unverified');
-      const current = await Job.findById(id).session(session);
+      const query = Job.findById(id).session(session);
+      const arrivalRadius = input.status === 'arrived' ? process.env.JOB_ARRIVAL_RADIUS_METERS?.trim() : null;
+      if (arrivalRadius) query.select('+latestMechanicLocation');
+      const current = await query;
       if (!current) throw fail(404, 'Job not found');
       if (input.status === 'cancelled') {
         if (user.role !== 'admin' && !(user.role === 'user' && sameId(current.userId, user.id))) throw fail(403, 'Cancellation forbidden');
@@ -35,6 +38,13 @@ async function transitionJob(user, id, input) {
         if (user.role !== 'admin' && !['pending', 'bidding', 'accepted', 'en_route'].includes(current.status)) throw fail(409, 'Job cannot be cancelled at this stage');
       } else if (transitions[current.status] !== input.status) throw fail(409, 'Invalid job status transition');
       const now = new Date();
+      if (arrivalRadius) {
+        const radius = Number(arrivalRadius);
+        if (!/^\d+$/.test(arrivalRadius) || !Number.isSafeInteger(radius) || radius <= 0) {
+          throw fail(503, 'The arrival proximity setting is invalid.');
+        }
+        require('./job-tracking.service').requireArrivalProximity(current, radius, now.getTime());
+      }
       const accounting = input.status === 'completed' ? await require('./accounting.service').finalize(current, session, now) : undefined;
       const job = await Job.findOneAndUpdate({ _id: current._id, status: current.status,
         mechanicId: current.mechanicId ?? null, acceptedBidId: current.acceptedBidId ?? null,

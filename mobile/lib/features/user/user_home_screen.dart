@@ -14,6 +14,8 @@ import '../../services/foreground_location.dart';
 import '../../services/mechanic_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/socket_service.dart';
+import '../shared/notifications_screen.dart';
+import 'safety_screen.dart';
 
 class UserHomeScreen extends StatefulWidget {
   const UserHomeScreen({super.key});
@@ -179,73 +181,6 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     _mapController?.animateCamera(CameraUpdate.newLatLngZoom(target, 14));
   }
 
-  Future<void> _handleSos() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.darkSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Send SOS Alert?',
-          style: TextStyle(
-            fontFamily: 'Syne',
-            fontWeight: FontWeight.w800,
-            color: Colors.white,
-          ),
-        ),
-        content: const Text(
-          'This will alert all available mechanics and emergency contacts nearby. Are you sure?',
-          style: TextStyle(
-            color: AppColors.darkTextSecondary,
-            fontSize: 14,
-            height: 1.5,
-          ),
-        ),
-        actionsPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: AppColors.darkTextSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.darkError,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            ),
-            child: const Text(
-              'Send SOS',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      final loc = _userLocation ?? _lahoreFallback;
-      SocketService().emit('sos:triggered', {
-        'lat': loc.latitude,
-        'lng': loc.longitude,
-      });
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('SOS sent! Help is on the way.'),
-          backgroundColor: AppColors.darkError,
-          duration: Duration(seconds: 4),
-        ),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final mapCenter = _userLocation ?? _lahoreFallback;
@@ -329,16 +264,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC050A14),
-                      border: Border.all(color: AppColors.darkBorder),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.notifications_outlined,
-                        color: Colors.white, size: 20),
-                  ),
+                  const NotificationBell(),
                 ],
               ),
             ),
@@ -375,7 +301,13 @@ class _UserHomeScreenState extends State<UserHomeScreen>
           Positioned(
             bottom: 272,
             right: 16,
-            child: SosButton(onPressed: _handleSos),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                const SafetyShareIndicator(),
+                SosButton(onPressed: () => context.push('/safety')),
+              ],
+            ),
           ),
 
           // ── Layer 5: Recenter FAB ───────────────────────────────────────

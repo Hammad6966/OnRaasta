@@ -7,6 +7,7 @@ import 'package:onraasta/providers/mechanic_presence_controller.dart';
 import 'package:onraasta/providers/job_location_controller.dart';
 import 'package:onraasta/providers/job_tracking_publisher.dart';
 import 'package:onraasta/services/foreground_location.dart';
+import 'package:onraasta/services/driver_navigation.dart';
 import 'package:onraasta/services/job_location_service.dart';
 import 'package:onraasta/services/socket_service.dart';
 import 'assignment_fixtures.dart';
@@ -40,6 +41,20 @@ Future<Map<String, dynamic>> acknowledge(
     };
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('navigation rejects missing, placeholder and malformed destinations',
+      () {
+    for (final value in [
+      null,
+      {},
+      {'lat': 0, 'lng': 0},
+      {'lat': double.nan, 'lng': 74},
+      {'lat': 31, 'lng': 181}
+    ]) {
+      expect(breakdownCoordinates(value), isNull);
+    }
+    expect(
+        breakdownCoordinates({'lat': 31, 'lng': 74}), (lat: 31.0, lng: 74.0));
+  });
   test(
       'canonical observation requires real IDs, coordinates, accuracy and timestamp',
       () {
@@ -144,6 +159,52 @@ void main() {
           observedAt: gps.point!.observedAt.add(const Duration(seconds: 15))));
       expect(socket.calls.length, 2);
     });
+    testWidgets(
+        'stationary heartbeat obtains a newer fix and never refreshes an old timestamp',
+        (tester) async {
+      await publisher.reconcile();
+      final initialTimestamp = socket.calls.single['data']['observedAt'];
+      await tester.pump(const Duration(seconds: 10));
+      expect(gps.reads, 2);
+      expect(socket.calls.length, 1);
+      gps.point = GpsPoint(31, 74, accuracy: 12);
+      await tester.pump(const Duration(seconds: 10));
+      expect(socket.calls.length, 2);
+      expect(socket.calls.last['data']['lat'], 31);
+      expect(socket.calls.last['data']['observedAt'], isNot(initialTimestamp));
+      publisher.setForeground(false);
+      await tester.pump(const Duration(seconds: 30));
+      expect(socket.calls.length, 2);
+    });
+    testWidgets('explicit navigation keeps GPS sharing until cancellation',
+        (tester) async {
+      final modes = <bool>[];
+      final travelling = JobTrackingPublisher(
+        socket: socket,
+        gps: gps,
+        token: () async => 'fixture',
+        profile: () async => mechanicProfile(),
+        assignments: () async => [assignment(status: 'en_route')],
+        setContinuedTracking: modes.add,
+      );
+      await travelling.reconcile();
+      final ready =
+          travelling.continueWhileNavigating(assignment(status: 'en_route'));
+      expect(modes, [true]);
+      gps.updates.add(GpsPoint(31, 74, accuracy: 12, continuedTracking: true));
+      await tester.pump();
+      expect(await ready, isTrue);
+      travelling.setForeground(false);
+      expect(travelling.sharing('job-1'), isTrue);
+      status = 'cancelled';
+      socket.fire(
+          'job:status_changed', {'jobId': 'job-1', 'status': 'cancelled'});
+      await tester.pump();
+      expect(travelling.sharing('job-1'), isFalse);
+      expect(gps.updates.hasListener, isFalse);
+      expect(modes, [true, false]);
+      travelling.dispose();
+    });
     test('permission denial shows an error, never substituted coordinates',
         () async {
       gps.failure = const LocationFailure('Location permission denied');
@@ -157,6 +218,9 @@ void main() {
       await publisher.reconcile();
       expect(socket.calls, isEmpty);
       gps.point = GpsPoint(31, 74, accuracy: 101);
+      await publisher.reconcile();
+      expect(socket.calls, isEmpty);
+      gps.point = GpsPoint(31, 74, isMocked: true);
       await publisher.reconcile();
       expect(socket.calls, isEmpty);
       gps.point = GpsPoint(31, 74,

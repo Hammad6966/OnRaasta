@@ -2,6 +2,7 @@ import '../../core/widgets/profile_avatar.dart';
 import 'package:flutter/material.dart';
 import '../../providers/profile_controller.dart';
 import '../../services/profile_service.dart';
+import '../../services/safety_service.dart';
 import '../../core/widgets/profile_edit_dialog.dart';
 import '../../models/bid_model.dart';
 import '../../models/history_models.dart';
@@ -133,26 +134,47 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
   Future<void> _editContact([int? index]) async {
     final old = index == null ? <String, dynamic>{} : _contacts[index];
+    final epoch = AuthService.instance.epoch;
     await editProfileFields(context, title: 'Emergency Contact', values: {
       'Name': old['name'] as String? ?? '',
-      'Phone': old['phone'] as String? ?? ''
+      'Phone': old['phone'] as String? ?? '',
+      'Relationship': old['relationship'] as String? ?? '',
     }, save: (v) async {
+      if (AuthService.instance.epoch != epoch) {
+        return 'Your account has changed.';
+      }
+      final number = emergencyContactNumber(v['Phone']!);
       if (v['Name']!.isEmpty ||
           v['Name']!.length > 100 ||
-          !RegExp(r'^\+?\d{10,15}$').hasMatch(v['Phone']!)) {
-        return 'Enter a name and 10-15 digit phone number.';
+          number == null ||
+          v['Relationship']!.length > 60) {
+        return 'Enter a name, a valid phone number and up to 60 characters for the relationship.';
       }
-      final contacts = _contacts
-          .map((c) => {'name': c['name'], 'phone': c['phone']})
-          .toList();
-      final item = {'name': v['Name'], 'phone': v['Phone']};
+      final source = _contacts;
+      final contacts = source.map(_contactFields).toList();
+      final item = {
+        'name': v['Name'],
+        'phone': number,
+        'relationship': v['Relationship']
+      };
       if (index == null) {
         contacts.add(item);
       } else {
-        contacts[index] = item;
+        final current = source.indexWhere((contact) => contact['_id'] != null
+            ? contact['_id'] == old['_id']
+            : contact['phone'] == old['phone']);
+        if (current < 0) {
+          return 'This contact changed. Close and reopen the editor.';
+        }
+        contacts[current] = item;
       }
       if (contacts.length > 5 ||
-          contacts.map((c) => c['phone']).toSet().length != contacts.length) {
+          contacts
+                  .map((c) =>
+                      emergencyContactNumber(c['phone']?.toString() ?? ''))
+                  .toSet()
+                  .length !=
+              contacts.length) {
         return 'Use up to five distinct contact numbers.';
       }
       final ok = await _profile
@@ -162,11 +184,15 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     if (mounted) await _profile.load();
   }
 
+  Map<String, dynamic> _contactFields(Map<String, dynamic> contact) => {
+        'name': contact['name'],
+        'phone': contact['phone'],
+        if (contact['relationship'] != null)
+          'relationship': contact['relationship'],
+      };
+
   Future<void> _removeContact(int index) async {
-    final contacts = _contacts
-        .map((c) => {'name': c['name'], 'phone': c['phone']})
-        .toList()
-      ..removeAt(index);
+    final contacts = _contacts.map(_contactFields).toList()..removeAt(index);
     if (await _profile
         .save('PATCH', '/users/profile', {'emergencyContacts': contacts})) {
       await _profile.load();
@@ -334,7 +360,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                 const SizedBox(height: 24),
                 const _SectionLabel('EMERGENCY CONTACTS'),
                 const Text(
-                    'Saved contacts only. Emergency alerts are not enabled.',
+                    'Use Safety to call, text or share a message with your saved contacts.',
                     style: TextStyle(color: AppColors.darkTextSecondary)),
                 if (_contacts.isEmpty)
                   const Text('No contacts saved.',
@@ -348,7 +374,13 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                             color: AppColors.darkError),
                         title: Text(_contacts[i]['name'] ?? '',
                             style: const TextStyle(color: Colors.white)),
-                        subtitle: Text(_contacts[i]['phone'] ?? '',
+                        subtitle: Text(
+                            [
+                              _contacts[i]['phone'] ?? '',
+                              if (textValue(_contacts[i]['relationship'])
+                                  case final relationship?)
+                                relationship,
+                            ].join(' · '),
                             style: const TextStyle(
                                 color: AppColors.darkTextSecondary)),
                         trailing: IconButton(
@@ -363,7 +395,14 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     label: 'Add Emergency Contact',
                     labelColor: AppColors.darkError,
                     onTap: () {
-                      if (!_profile.saving) _editContact();
+                      if (_profile.saving) return;
+                      if (_contacts.length < 5) {
+                        _editContact();
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text(
+                                'You can save up to five emergency contacts.')));
+                      }
                     }),
               ],
               const SizedBox(height: 24),

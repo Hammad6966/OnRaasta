@@ -14,6 +14,11 @@ async function connectWithRetry(attempt = 1) {
     // Never silently drop indexes or repair existing records during startup.
     if (!readOnly) {
       await Bid.createIndexes();
+      await require('./models/Notification').createIndexes();
+      await require('./models/SosAlert').createIndexes();
+      await require('./models/LocationShare').createIndexes();
+      require('./push-device.service').prepare().catch(() => console.warn('Push device indexes unavailable'));
+      require('./fcm.service').initialize();
       // Additive initialization: audit writes must not create a collection in a transaction.
       const AdminLog = require('./models/AdminLog');
       await AdminLog.createCollection();

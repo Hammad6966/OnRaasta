@@ -72,6 +72,7 @@ exports.review = async (req, res, next) => {
       updated = await replace(m, { 'verification.status': b.action, 'verification.reason': b.reason.trim(), 'verification.reviewedAt': new Date(), 'documents.status': b.action === 'verified' ? 'verified' : 'rejected', 'documents.rejectionReason': b.action === 'rejected' ? b.reason.trim() : '' }, session);
       await Review.create([{ mechanicId: m._id, actorId: req.user.id, action: b.action, reason: b.reason.trim(), revision: v.revision, files: v.files.map(f => ({ kind: f.kind, fileId: f.fileId })) }], { session });
     });
+    await require('./notification-events.service').documentReview(updated);
     res.json({ success: true, data: value(updated) });
   } catch (e) { next(e); } finally { await session.endSession(); }
 };

@@ -9,10 +9,12 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../services/profile_service.dart';
 
-import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/breakdown_voice_input.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../services/ai_service.dart';
 import '../../services/api_service.dart';
+import '../../services/breakdown_speech_service.dart';
 
 // ── Model ─────────────────────────────────────────────────────────────────────
 
@@ -35,10 +37,10 @@ class AiDiagnosis {
         faultClass: json['fault_class'] as String? ?? 'unknown',
         confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
         costMin:
-            ((json['cost_range'] as Map?)?['min_pkr'] as num?)?.toInt() ?? 0,
+            ((json['cost_range'] as Map?)?['min_pkr'] as num?)?.toInt() ?? 500,
         costMax:
-            ((json['cost_range'] as Map?)?['max_pkr'] as num?)?.toInt() ?? 0,
-        skillRequired: json['skill_required'] as String? ?? '',
+            ((json['cost_range'] as Map?)?['max_pkr'] as num?)?.toInt() ?? 5000,
+        skillRequired: json['skill_required'] as String? ?? 'General Mechanic',
       );
 
   Map<String, dynamic> toJson() => {
@@ -53,7 +55,10 @@ class AiDiagnosis {
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 class ReportBreakdownScreen extends StatefulWidget {
-  const ReportBreakdownScreen({super.key});
+  const ReportBreakdownScreen({super.key, this.speech, this.aiService});
+
+  final BreakdownSpeechService? speech;
+  final AiService? aiService;
 
   @override
   State<ReportBreakdownScreen> createState() => _ReportBreakdownScreenState();
@@ -72,6 +77,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   bool _isSubmitting = false;
 
   Timer? _debounce;
+  CancelToken? _diagnosisRequest;
+  String _diagnosisText = '';
+  static const _descriptionLimit = 2000;
 
   static const LatLng _islamabadFallback = LatLng(33.6844, 73.0479);
 
@@ -83,20 +91,17 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
     _getLocation();
     _descController.addListener(_onDescChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final extra = GoRouterState.of(context).extra as Map<String, dynamic>?;
-      if (extra != null && extra['prefill'] != null) {
-        _descController.text = extra['prefill'] as String;
-        Future.delayed(
-          const Duration(milliseconds: 500),
-          () => _diagnoseText(),
-        );
-      }
+      final prefill = extra?['prefill'];
+      if (prefill is String) _descController.text = prefill;
     });
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _diagnosisRequest?.cancel();
     _descController.removeListener(_onDescChanged);
     _descController.dispose();
     _mapController?.dispose();
@@ -127,43 +132,51 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   // ── AI Diagnosis ─────────────────────────────────────────────────────────────
 
   void _onDescChanged() {
+    final text = _descController.text.trim();
+    if (text == _diagnosisText) return;
+    _diagnosisText = text;
     _debounce?.cancel();
-    final text = _descController.text;
-    if (text.length > 3) {
-      _debounce = Timer(const Duration(milliseconds: 800), _diagnoseText);
-    } else if (_aiDiagnosis != null) {
-      setState(() => _aiDiagnosis = null);
+    _diagnosisRequest?.cancel();
+    if (_aiDiagnosis != null) setState(() => _aiDiagnosis = null);
+    if (text.length > 3 && text.length <= _descriptionLimit) {
+      _debounce =
+          Timer(const Duration(milliseconds: 800), () => _diagnoseText(text));
     }
   }
 
-  Future<void> _diagnoseText() async {
-    if (_descController.text.length < 3) return;
+  Future<void> _diagnoseText(String text) async {
+    if (!mounted || text != _diagnosisText) return;
+    final request = _diagnosisRequest = CancelToken();
     try {
-      final response = await Dio().post(
-        '${ApiConstants.aiUrl}/diagnose/text',
-        data: {'text': _descController.text},
-        options: Options(
-          headers: {'Content-Type': 'application/json'},
-          receiveTimeout: const Duration(seconds: 10),
-          sendTimeout: const Duration(seconds: 10),
-        ),
-      );
-      if (response.statusCode == 200 && mounted) {
-        final data = response.data as Map<String, dynamic>;
-        setState(() {
-          _aiDiagnosis = AiDiagnosis(
-            faultClass: data['fault_class'] as String? ?? 'unknown',
-            confidence: (data['confidence'] as num?)?.toDouble() ?? 0.0,
-            costMin: (data['cost_range']?['min_pkr'] as num?)?.toInt() ?? 500,
-            costMax: (data['cost_range']?['max_pkr'] as num?)?.toInt() ?? 5000,
-            skillRequired:
-                data['skill_required'] as String? ?? 'General Mechanic',
-          );
-        });
+      final data = await (widget.aiService ?? AiService.instance)
+          .diagnoseBreakdown(text, cancelToken: request);
+      if (mounted && !request.isCancelled && text == _diagnosisText) {
+        setState(() => _aiDiagnosis = AiDiagnosis.fromJson(data));
       }
-    } catch (e) {
-      print('AI diagnosis error: $e');
+    } catch (_) {
+      // Diagnosis is optional. An unavailable estimate must not block reporting.
+    } finally {
+      if (identical(_diagnosisRequest, request)) _diagnosisRequest = null;
     }
+  }
+
+  bool _addTranscription(String transcript) {
+    final original = _descController.text;
+    final separator =
+        original.isEmpty || original.trimRight().length < original.length
+            ? ''
+            : '\n';
+    final updated = '$original$separator$transcript';
+    if (updated.trim().length > _descriptionLimit) {
+      _showSubmissionError(
+          'Descriptions can contain up to $_descriptionLimit characters. Shorten your text to add this transcript.');
+      return false;
+    }
+    _descController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: updated.length),
+    );
+    return true;
   }
 
   // ── Photos ───────────────────────────────────────────────────────────────────
@@ -216,13 +229,19 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   Future<void> _handleFindMechanics() async {
     if (_isSubmitting) return;
 
-    if (_descController.text.trim().isEmpty) {
+    final description = _descController.text;
+    if (description.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please describe the issue'),
           backgroundColor: AppColors.darkError,
         ),
       );
+      return;
+    }
+    if (description.trim().length > _descriptionLimit) {
+      _showSubmissionError(
+          'Descriptions can contain up to $_descriptionLimit characters.');
       return;
     }
 
@@ -251,13 +270,15 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         return;
       }
       final response = await ApiService.instance.dio.post('/jobs', data: {
-        'description': _descController.text,
+        'description': description,
         'location': {
           'lat': position.latitude,
           'lng': position.longitude,
           'address': 'Current Location',
         },
-        'aiDiagnosis': _aiDiagnosis?.toJson(),
+        'aiDiagnosis': _descController.text.trim() == description.trim()
+            ? _aiDiagnosis?.toJson()
+            : null,
         if (_vehicle != null) 'vehicleId': _vehicle!['_id'],
       });
 
@@ -436,41 +457,34 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     padding: const EdgeInsets.all(12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _descController,
-                            maxLines: 4,
-                            style: const TextStyle(
-                              fontFamily: 'DM Sans',
-                              fontSize: 14,
-                              color: Colors.white,
-                              height: 1.5,
-                            ),
-                            decoration: const InputDecoration(
-                              hintText:
-                                  'Describe what happened with your vehicle...',
-                              hintStyle: TextStyle(
-                                color: AppColors.darkTextSecondary,
-                                fontSize: 14,
-                              ),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
+                    child: BreakdownVoiceInput(
+                      enabled: !_isSubmitting,
+                      speech: widget.speech,
+                      onAccepted: _addTranscription,
+                      description: TextField(
+                        controller: _descController,
+                        enabled: !_isSubmitting,
+                        maxLines: 4,
+                        maxLength: _descriptionLimit,
+                        style: const TextStyle(
+                          fontFamily: 'DM Sans',
+                          fontSize: 14,
+                          color: Colors.white,
+                          height: 1.5,
+                        ),
+                        decoration: const InputDecoration(
+                          hintText:
+                              'Describe what happened with your vehicle...',
+                          hintStyle: TextStyle(
+                            color: AppColors.darkTextSecondary,
+                            fontSize: 14,
                           ),
+                          border: InputBorder.none,
+                          isDense: true,
+                          counterText: '',
+                          contentPadding: EdgeInsets.zero,
                         ),
-                        IconButton(
-                          onPressed: null,
-                          icon: const Icon(Icons.mic),
-                          color: AppColors.darkTextSecondary,
-                          iconSize: 22,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
 

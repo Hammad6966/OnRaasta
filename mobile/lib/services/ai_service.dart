@@ -1,13 +1,32 @@
 import 'package:dio/dio.dart';
+import '../core/constants/api_constants.dart';
 import '../models/recommendation.dart';
 import 'api_service.dart';
 import 'bidding_service.dart';
 
 // Private Job candidate selection belongs to Node, not the mobile client.
 class AiService {
-  AiService({this.client});
+  AiService({this.client, Dio? diagnosisClient})
+      : _diagnosisClient = diagnosisClient ?? Dio();
   static final instance = AiService();
   final Dio? client;
+  final Dio _diagnosisClient;
+
+  Future<Map<String, dynamic>> diagnoseBreakdown(String text,
+      {CancelToken? cancelToken}) async {
+    final response = await _diagnosisClient.post(
+      '${ApiConstants.aiUrl}/diagnose/text',
+      data: {'text': text},
+      cancelToken: cancelToken,
+      options: Options(
+        contentType: Headers.jsonContentType,
+        receiveTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 10),
+      ),
+    );
+    return response.data as Map<String, dynamic>;
+  }
+
   Future<RecommendationPage> recommendations(String jobId) async {
     if (jobId.trim().isEmpty) {
       throw const BidFlowException('Saved job ID is missing.');

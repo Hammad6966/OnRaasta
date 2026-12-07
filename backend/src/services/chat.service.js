@@ -49,6 +49,7 @@ async function send(req, res, next) {
         text.trim().length < 1 || text.length > 2000) throw fail(400, 'Message must contain 1–2000 characters');
     const message = await Message.create({ jobId: req.params.id, senderId: req.user.id, text: text.trim() });
     const saved = payload(message);
+    await require('./notification-events.service').chat(message, req.user, assignment);
     const io = require('../socket/socket').getIo();
     if (io) {
       for (const socket of io.sockets.sockets.values()) {

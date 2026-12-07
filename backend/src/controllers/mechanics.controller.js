@@ -57,11 +57,12 @@ const getProfile = async (req, res, next) => {
 
 const updateProfile = async (req, res, next) => {
   const session = await require('mongoose').startSession();
-  let id, approved;
+  let id, approved, approvalChange;
   try {
     await session.withTransaction(async () => {
       const mechanic = await Mechanic.findOneAndUpdate({ userId: req.user.id }, { $inc: { __v: 1 } }, { new: true, session });
       if (!mechanic) throw fail(404, 'Mechanic profile not found');
+      approvalChange = null;
       id = mechanic._id;
       if (req.body.name !== undefined) await require('../models/User').findByIdAndUpdate(req.user.id, { $set: { name: req.body.name.trim() } }, { session, runValidators: true });
       if (req.body.skills !== undefined) {
@@ -71,6 +72,7 @@ const updateProfile = async (req, res, next) => {
           mechanic.isApproved = false;
           mechanic.documents ||= {};
           mechanic.approval = { status: 'pending' };
+          approvalChange = mechanic;
           // Existing document evidence is independent of account approval.
           if (!mechanic.documents.status) mechanic.documents.status = 'pending';
         }
@@ -83,6 +85,7 @@ const updateProfile = async (req, res, next) => {
     // Radius is reread by R04 discovery/dispatch/location validation. Only
     // qualification revocation removes otherwise legitimate online presence.
     if (!approved) presence.revoke(id);
+    if (approvalChange) await require('../services/notification-events.service').approval(approvalChange);
     return getProfile(req, res, next);
   } catch (err) { next(err); }
   finally { await session.endSession(); }

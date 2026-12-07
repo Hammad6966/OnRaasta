@@ -6,6 +6,7 @@ const User = require('../models/User');
 const { getIo, publishAssignment } = require('../socket/socket');
 const { approvedMechanic, sameId, canViewJob } = require('../services/access.service');
 const fail = require('../utils/http-error');
+const notifications = require('../services/notification-events.service');
 const open = ['pending', 'bidding'];
 
 async function transaction(work) {
@@ -35,6 +36,7 @@ const createBid = async (req, res, next) => {
         labourCost, partsCost, totalCost, eta, status: 'pending' }], { session });
       return created;
     });
+    await notifications.newBid(bid);
     // Emit only committed records; socket errors never undo a successful bid.
     try {
       const mechanic = await Mechanic.findById(bid.mechanicId);
@@ -81,6 +83,7 @@ const acceptBid = async (req, res, next) => {
     // withTransaction has committed (including any retries) before publishing.
     // Notifications are hints; a transport/read failure must not turn a committed
     // acceptance into an apparent HTTP failure. Authenticated reads recover it.
+    await notifications.assignment(bid);
     try { await publishAssignment(bid); } catch { /* Recover through assignment API. */ }
     res.json({ success: true, data: bid });
   } catch (err) { next(err); }

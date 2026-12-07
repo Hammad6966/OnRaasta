@@ -17,6 +17,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'core/theme/app_colors.dart';
 import 'features/user/user_home_screen.dart';
+import 'features/user/safety_screen.dart';
 import 'features/user/report_breakdown_screen.dart';
 import 'features/user/bidding_routes.dart';
 import 'features/mechanic/mechanic_home_screen.dart' show MechanicHomeWrapper;
@@ -26,8 +27,13 @@ import 'features/mechanic/mechanic_profile_edit.dart';
 import 'features/mechanic/mechanic_earnings_screen.dart';
 import 'features/mechanic/document_upload_screen.dart';
 import 'features/mechanic/mechanic_ratings_screen.dart';
+import 'features/shared/notifications_screen.dart';
+import 'features/shared/job_chat_screen.dart';
+import 'models/booking_arguments.dart';
+import 'providers/notification_controller.dart';
 import 'providers/theme_provider.dart';
 import 'services/auth_service.dart';
+import 'services/push_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,20 +74,23 @@ Future<void> main() async {
 
 // ── Router ───────────────────────────────────────────────────────────────────
 
+const _publicPaths = [
+  '/splash',
+  '/login',
+  '/signup',
+  '/otp',
+  '/role-selection'
+];
+
 final _router = GoRouter(
   initialLocation: '/splash',
   debugLogDiagnostics: false,
   refreshListenable: AuthService.instance,
   redirect: (context, state) {
-    const publicPaths = [
-      '/splash',
-      '/login',
-      '/signup',
-      '/otp',
-      '/role-selection'
-    ];
     if (AuthService.instance.status == SessionStatus.signedOut &&
-        !publicPaths.contains(state.uri.path)) return '/login';
+        !_publicPaths.contains(state.uri.path)) {
+      return '/login';
+    }
     return null;
   },
   routes: [
@@ -117,6 +126,30 @@ final _router = GoRouter(
     GoRoute(
       path: '/user-home',
       builder: (_, __) => const UserHomeWrapper(),
+    ),
+    GoRoute(
+      path: '/notifications',
+      builder: (_, state) => NotificationsScreen(
+          initialNotificationId: state.uri.queryParameters['notificationId']),
+    ),
+    GoRoute(
+      path: '/safety',
+      redirect: (_, __) =>
+          AuthService.instance.role == 'mechanic' ? '/mechanic-home' : null,
+      builder: (_, state) => SafetyScreen(
+          jobId: state.extra is String ? state.extra as String : null),
+    ),
+    GoRoute(
+      path: '/job-chat',
+      builder: (_, state) {
+        final booking = AcceptedBooking.tryParse(state.extra);
+        return booking == null
+            ? const InvalidBiddingArgumentsPage()
+            : JobChatScreen(
+                booking: booking,
+                mechanic: AuthService.instance.role == 'mechanic',
+              );
+      },
     ),
     GoRoute(
       path: '/report-breakdown',
@@ -231,15 +264,102 @@ class UserHomeWrapper extends StatelessWidget {
 
 final _backButtonDispatcher = AppBackButtonDispatcher(_router);
 
-class OnRaastaApp extends ConsumerWidget {
+class OnRaastaApp extends ConsumerStatefulWidget {
   const OnRaastaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OnRaastaApp> createState() => _OnRaastaAppState();
+}
+
+class _OnRaastaAppState extends ConsumerState<OnRaastaApp> {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  late final PushNotificationService _push;
+  String? _pendingPush;
+  bool _hadSession = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final auth = AuthService.instance;
+    _hadSession = auth.status == SessionStatus.authenticated;
+    auth.addListener(_sessionChanged);
+    _router.routeInformationProvider.addListener(_openPendingPush);
+    _push = PushNotificationService(
+      auth: auth,
+      refreshInbox: () => ref.read(notificationProvider).onPushReceived(),
+      showForeground: _showUpdate,
+      openNotification: _queuePush,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _push.start();
+    });
+  }
+
+  void _sessionChanged() {
+    final status = AuthService.instance.status;
+    if (status == SessionStatus.signedOut && _hadSession) {
+      _hadSession = false;
+      _pendingPush = null;
+      _messenger.currentState?.clearSnackBars();
+    }
+    if (status == SessionStatus.authenticated) _hadSession = true;
+    _openPendingPush();
+  }
+
+  void _showUpdate(String id) {
+    final path = _router.routeInformationProvider.value.uri.path;
+    if (_publicPaths.contains(path) || path == '/notifications') return;
+    final epoch = AuthService.instance.epoch;
+    _messenger.currentState?.showSnackBar(SnackBar(
+      content: const Text('You have a new OnRaasta update.'),
+      action: SnackBarAction(
+          label: 'View',
+          onPressed: () {
+            if (AuthService.instance.epoch == epoch) _queuePush(id);
+          }),
+    ));
+  }
+
+  void _queuePush(String id) {
+    _pendingPush = id;
+    _openPendingPush();
+  }
+
+  bool get _canOpenPush =>
+      mounted &&
+      _pendingPush != null &&
+      AuthService.instance.status == SessionStatus.authenticated &&
+      !_publicPaths.contains(_router.routeInformationProvider.value.uri.path);
+
+  void _openPendingPush() {
+    if (!_canOpenPush) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_canOpenPush) return;
+      final id = _pendingPush!;
+      _pendingPush = null;
+      _router.push(
+          Uri(path: '/notifications', queryParameters: {'notificationId': id})
+              .toString());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_sessionChanged);
+    _router.routeInformationProvider.removeListener(_openPendingPush);
+    _push.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeProvider);
+    ref.watch(notificationProvider.select((_) => null));
 
     return MaterialApp.router(
       title: 'OnRaasta',
+      scaffoldMessengerKey: _messenger,
       debugShowCheckedModeBanner: false,
       theme: lightTheme,
       darkTheme: darkTheme,

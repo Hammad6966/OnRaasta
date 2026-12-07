@@ -404,6 +404,11 @@ class AssignmentDetailController extends ChangeNotifier {
           await reload();
         }
         if (_disposed || session != _session) return;
+        final arrivalError = e is DioException &&
+                target == 'arrived' &&
+                [409, 503].contains(status)
+            ? textValue(objectMap(e.response?.data)['message'])
+            : null;
         error = switch (status) {
           401 =>
             'Job update was not confirmed. Session expired; sign in again.',
@@ -411,6 +416,7 @@ class AssignmentDetailController extends ChangeNotifier {
             'Job update was not confirmed. Assigned, approved mechanic access is required.',
           404 =>
             'Job update was not confirmed. The saved job is unavailable; reopen your assignments.',
+          409 || 503 when arrivalError != null => arrivalError,
           409 => verified
               ? 'Job update was not confirmed. The saved state changed; the latest state is shown. Retry the next action.'
               : 'Job update was not confirmed. The saved state changed; reload the job before retrying.',

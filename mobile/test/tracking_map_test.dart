@@ -128,7 +128,9 @@ void main() {
     expect(map(tester).initialCameraPosition, originalCamera);
     expect(map(tester).polylines, isEmpty);
     expect(detail.booking.job['status'], 'en_route');
-    expect(find.text('Mechanic ETA estimate'), findsOneWidget);
+    expect(find.text('ETA from mechanic’s offer'), findsOneWidget);
+    expect(find.textContaining('straight-line distance'), findsOneWidget);
+    expect(find.byTooltip('Recenter tracking map'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('wrong-job and malformed events never add a mechanic marker',

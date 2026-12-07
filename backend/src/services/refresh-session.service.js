@@ -61,5 +61,6 @@ async function revoke(token) {
   const data = decode(token, true);
   await Session.findOneAndUpdate({ _id: data.sid, userId: data.id }, { $set: { revokedAt: new Date() } });
   require('../socket/socket').revokeSession(data.sid);
+  await require('./push-device.service').removeForSession(data.id, data.sid);
 }
 module.exports = { issue, rotate, revoke, decode, hash, publicUser, WEEK, OVERLAP_MS };
