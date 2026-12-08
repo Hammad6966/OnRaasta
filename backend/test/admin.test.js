@@ -16,15 +16,39 @@ beforeEach(() => { f.reset('fixture-only'); presence.clear(); apiLimiter.resetKe
 async function request(path, method = 'GET', body, id = ids.admin, override) {
   const token = override || (id ? signAccessToken(f.data().User.find(u => u._id === id)) : null);
   const r = await fetch(base + '/api' + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text(); return { status: r.status, body: text.startsWith('{') ? JSON.parse(text) : {} };
+  const text = await r.text(); return { status: r.status, body: text.startsWith('{') ? JSON.parse(text) : {}, cache: r.headers.get('cache-control') };
 }
 const decide = (id, action, version = 0, reason = 'Controlled manual profile review') => request(`/admin/verification/${id}`, 'PATCH', { action, expectedVersion: version, reason });
 const suspend = (id, active = false, version = 0) => request(`/admin/users/${id}/status`, 'PATCH', { isActive: active, expectedVersion: version, reason: 'Controlled account decision' });
 test('all management endpoints reject public and non-admin access', async () => {
-  for (const path of ['/admin/users', `/admin/users/${ids.driver}`, '/admin/verification', '/admin/audit-logs']) {
+  for (const path of ['/admin/users', `/admin/users/${ids.driver}`, '/admin/verification', '/admin/audit-logs', '/admin/stats', '/admin/jobs', '/admin/activity', '/admin/sos/active-count', `/admin/jobs/${ids.job}`]) {
     assert.equal((await request(path, 'GET', undefined, null)).status, 401);
     for (const id of [ids.driver, ids.mechanicUser]) assert.equal((await request(path, 'GET', undefined, id)).status, 403);
   }
+});
+test('activity buckets use UTC timestamps and expose counts only; SOS summary reports actual open cases', async () => {
+  f.models.Job.aggregate.mock.mockImplementationOnce(pipeline => {
+    const group = pipeline[1].$facet.activity[1].$group;
+    assert.deepEqual(group._id, { day: { $dayOfWeek: '$startedAt' }, hour: { $hour: '$startedAt' } });
+    assert.equal(pipeline[0].$match.$or[0].createdAt.$gte.getUTCHours(), 0);
+    return { option: async options => {
+      assert.equal(options.maxTimeMS, 5000);
+      const day = new Date().toISOString().slice(0, 10);
+      return [{ days: [{ _id: day, count: 5 }], activity: [{ _id: { day: 2, hour: 9 }, count: 3 }] }];
+    } };
+  });
+  const report = await request('/admin/activity');
+  assert.equal(report.status, 200);
+  assert.equal(report.body.data.timezone, 'UTC');
+  assert.equal(report.body.data.days.length, 30);
+  assert.equal(report.body.data.days.at(-1).jobs, 5);
+  assert.equal(report.body.data.days[0].jobs, 0);
+  assert.equal(report.body.data.repairStarts.length, 7);
+  assert.equal(report.body.data.repairStarts[1][9], 3);
+  assert.equal(report.body.data.repairStarts[6][23], 0);
+  assert.equal(JSON.stringify(report.body.data).includes('location'), false);
+  f.data().SosAlert.push({ status: 'active', location: { lat: 31, lng: 74 } }, { status: 'resolved' });
+  assert.deepEqual((await request('/admin/sos/active-count')).body.data, { count: 1 });
 });
 test('listings paginate safely, search literal prefixes and filter accounts', async () => {
   let r = await request('/admin/users?role=mechanic&limit=1&page=2');
@@ -81,6 +105,15 @@ test('pending mechanic approved manually without promoting missing documents', a
   assert.equal(r.body.data.documents.verificationAvailable, true);
   assert.equal(r.body.data.approval.method, 'manual_profile_review'); assert.equal(r.body.data.approval.decidedBy, ids.admin);
   assert.equal(f.data().AdminLog[0].targetId, ids.unapproved);
+});
+test('mechanics registered under the document requirement cannot be approved without verified evidence', async () => {
+  const profile = f.data().Mechanic.find(row => row._id === ids.unapproved);
+  profile.requiresVerifiedDocuments = true;
+  assert.equal((await decide(ids.unapproved, 'approve')).status, 409);
+  profile.verification = { status: 'verified', revision: 1, files: [] };
+  // A failed mock transaction restores its snapshot, so use the current row.
+  f.data().Mechanic.find(row => row._id === ids.unapproved).verification = profile.verification;
+  assert.equal((await decide(ids.unapproved, 'approve')).status, 200);
 });
 test('rejection and revocation require explicit reasons and legitimate transitions', async () => {
   assert.equal((await decide(ids.unapproved, 'reject', 0, '')).status, 400);
@@ -153,9 +186,64 @@ test('applications show accurate pending/rejected/revoked counts and filters', a
 test('dashboard counts eligible approved mechanics and canonical active states', async () => {
   f.data().User.find(u => u._id === ids.otherMechanicUser).isActive = false;
   f.data().Job[0].status = 'arrived';
+  f.data().Mechanic[2].verification = { status: 'submitted' };
+  f.data().SosAlert.push({ status: 'active' }, { status: 'resolved' });
+  f.data().Dispute.push({ status: 'open' }, { status: 'under_review' }, { status: 'resolved' });
+  f.models.Job.aggregate.mock.mockImplementationOnce(async pipeline => {
+    assert.equal(pipeline[0].$match.status, 'completed');
+    assert.deepEqual(pipeline[0].$match['review.stars'].$in, [1, 2, 3, 4, 5]);
+    return [{ count: 2, average: 4.5 }];
+  });
   const r = await request('/admin/stats'); assert.equal(r.status, 200);
   assert.equal(r.body.data.totalUsers, 2); assert.equal(r.body.data.approvedMechanics, 1); assert.equal(r.body.data.activeJobs, 1); assert.equal(r.body.data.pendingVerifications, 1);
-  assert.equal(r.body.data.jobsByStatus.arrived, 1); assert.equal(Object.keys(r.body.data.jobsByStatus).length, 8);
+  assert.equal(r.body.data.jobsByStatus.arrived, 1); assert.equal(r.body.data.jobsByStatus.disputed, 0);
+  assert.equal(Object.keys(r.body.data.jobsByStatus).length, 9);
+  assert.equal(r.body.data.registeredMechanics, 3);
+  assert.equal(r.body.data.pendingDocuments, 1); assert.equal(r.body.data.activeSos, 1);
+  assert.equal(r.body.data.activeDisputes, 2);
+  assert.deepEqual(r.body.data.reviews, { count: 2, average: 4.5 });
+  assert.equal(r.cache, 'private, no-store');
+  assert.equal((await request('/admin/verification?documentStatus=submitted')).body.data[0]._id, ids.unapproved);
+  assert.equal((await request('/admin/verification?documentStatus=bad')).status, 400);
+});
+test('empty dashboard data reports established zero counts and unavailable average', async () => {
+  const result = await request('/admin/stats');
+  assert.equal(result.body.data.activeSos, 0);
+  assert.equal(result.body.data.pendingDocuments, 0);
+  assert.deepEqual(result.body.data.reviews, { count: 0, average: null });
+});
+test('job monitor is paginated, filters verified status and rejects unsafe queries', async () => {
+  f.data().Job[0].faultClass = 'flat_tire';
+  f.data().Job.push({ _id: ids.otherJob, status: 'completed', userId: ids.driver, mechanicId: ids.mechanic });
+  const list = await request('/admin/jobs?status=completed&limit=1');
+  assert.equal(list.status, 200);
+  assert.equal(list.body.data[0]._id, ids.otherJob);
+  assert.equal(list.body.data[0].mechanic.name, 'mechanic');
+  assert.equal(list.cache, 'private, no-store');
+  assert.equal((await request(`/admin/jobs?id=${ids.job}`)).body.data[0].fault, 'flat_tire');
+  for (const query of ['limit=51', 'page=201', 'id=garbage', 'status=no', 'sort=passwordHash']) {
+    assert.equal((await request('/admin/jobs?' + query)).status, 400);
+  }
+  assert.equal((await request(`/admin/jobs/${ids.job}`, 'PATCH', { status: 'completed' })).status, 404);
+});
+test('job detail separates estimate, valid bids, booked commission and private data', async () => {
+  const account = require('../src/services/accounting.service');
+  const bid = { _id: ids.bid, jobId: ids.job, mechanicId: ids.mechanic, status: 'accepted', labourCost: 500, partsCost: 100, totalCost: 600, eta: 8 };
+  const now = new Date();
+  const agreedPricing = account.pricing(bid);
+  Object.assign(f.data().Job[0], { status: 'completed', mechanicId: ids.mechanic, acceptedBidId: ids.bid,
+    aiDiagnosis: { fault_class: 'flat_tire', cost_min: 500, cost_max: 1500 },
+    agreedPricing, accounting: account.completedSnapshot(agreedPricing, now),
+    review: { stars: 4, comment: 'Helpful', createdAt: now }, photos: ['private-url'], latestMechanicLocation: { lat: 33 } });
+  f.data().Bid.push(bid, { ...bid, _id: ids.otherBid, status: 'declined', totalCost: 1 });
+  const response = await request(`/admin/jobs/${ids.job}?limit=1`);
+  assert.equal(response.status, 200); const job = response.body.data;
+  assert.deepEqual(job.estimate, { minPkr: 500, maxPkr: 1500 });
+  assert.equal(job.agreed.totalMinor, 60000); assert.equal(job.booked.commissionMinor, 9000);
+  assert.equal(job.paymentBasis, 'not_recorded'); assert.equal(job.review.stars, 4);
+  assert.equal(job.bids[0].price, null); assert.equal(job.bidPagination.hasMore, true);
+  assert.equal((await request(`/admin/jobs/${ids.job}?limit=1&page=2`)).body.data.bids[0].price.totalMinor, 60000);
+  assert.doesNotMatch(JSON.stringify(job), /private-url|passwordHash|latestMechanicLocation|deviceToken/);
 });
 test('dashboard finances use only valid completed R12 snapshots, never quotes or missing history', async () => {
   const money = require('../src/services/accounting.service');

@@ -269,7 +269,10 @@ class _ReviewCard extends StatelessWidget {
 
           const SizedBox(height: 10),
 
-          Text(review['comment'] as String,
+          Text(
+              review['commentModerated'] == true
+                  ? 'Comment removed by moderation'
+                  : review['comment'] as String,
               style: GoogleFonts.dmSans(
                   fontSize: 13, color: const Color(0xFFCBD5E1))),
 

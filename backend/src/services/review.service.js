@@ -90,10 +90,36 @@ async function list(req, res, next) {
     // Anonymous, explicit allowlist: no full Job, reviewer identity or account data.
     const reviews = stats.jobs.slice(offset, offset + Number(limit)).map(j => ({ stars: j.review.stars,
       tags: Array.isArray(j.review.tags) ? j.review.tags.filter(t => tags.includes(t)) : [],
-      comment: typeof j.review.comment === 'string' ? clean(j.review.comment).slice(0, 300) : '', createdAt: j.review.createdAt }));
+      comment: !j.review.isFlagged && typeof j.review.comment === 'string' ? clean(j.review.comment).slice(0, 300) : '',
+      ...(j.review.isFlagged === true ? { commentModerated: true } : {}), createdAt: j.review.createdAt }));
     res.json({ success: true, data: { mechanicId: String(mechanic._id), rating: stats.rating,
       reviewCount: stats.reviewCount, distribution: stats.distribution, reviews,
       page: Number(page), limit: Number(limit), hasMore: offset + reviews.length < stats.reviewCount } });
   } catch (err) { next(err); }
 }
-module.exports = { submit, list, evidence, tags };
+async function flag(req, res, next) {
+  try {
+    const { flagged, reason, ...extra } = req.body ?? {};
+    if (typeof flagged !== 'boolean' || typeof reason !== 'string' ||
+        reason.trim().length < 3 || reason.length > 500 || /[<>\x00-\x1f\x7f]/.test(reason) ||
+        Object.keys(extra).length) throw fail(400, 'Provide a flag decision and reason (3–500 characters)');
+    const { transaction } = require('./job-deadlines.service');
+    await transaction(async session => {
+      await require('./admin.service').actorLock(req, session);
+      const job = await Job.findById(req.params.id).session(session);
+      if (!job) throw fail(404, 'Job not found');
+      if (job.status !== 'completed' || !job.review?.stars || !job.review.comment?.trim()) {
+        throw fail(409, 'Only an existing completed-job review comment can be moderated');
+      }
+      const previous = job.review.isFlagged === true;
+      if (previous === flagged) throw fail(409, 'This moderation decision has already been applied');
+      await Job.findOneAndUpdate({ _id: job._id, status: 'completed' },
+        { $set: { 'review.isFlagged': flagged } }, { session, runValidators: true });
+      await require('../models/AdminLog').create([{ adminId: req.user.id, targetId: job._id, targetType: 'Job',
+        action: flagged ? 'review_flagged' : 'review_unflagged', previous: { reviewFlagged: previous },
+        next: { reviewFlagged: flagged }, reason: reason.trim(), createdAt: new Date() }], { session });
+    });
+    res.json({ success: true, data: { flagged } });
+  } catch (error) { next(error); }
+}
+module.exports = { submit, list, evidence, tags, flag };

@@ -15,6 +15,7 @@ const mechanicSchema = new mongoose.Schema(
     lng:           { type: Number },
     isOnline:      { type: Boolean, default: false },
     isApproved:    { type: Boolean, default: false },
+    requiresVerifiedDocuments: Boolean,
     approval: {
       status: { type: String, enum: ['pending', 'approved', 'rejected', 'revoked'], default: 'pending' },
       method: { type: String, enum: ['manual_profile_review'] },

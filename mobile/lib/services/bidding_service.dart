@@ -45,6 +45,12 @@ class BiddingService {
     }
   }
 
+  Future<bool> requestExpired(String jobId) async {
+    final response = await _dio.get('/jobs/$jobId');
+    _data(response);
+    return objectMap(response.data)['requestExpired'] == true;
+  }
+
   /// Shared guard for both screens. Reopen an already accepted bid through reads
   /// after a confirmation failure; never repeat its PATCH or guess its job ID.
   Future<AcceptedBooking?> accept(BidSelection selection) async {

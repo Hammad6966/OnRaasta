@@ -82,8 +82,11 @@ async function applicationCounts() {
 }
 async function applications(req, res, next) {
   try {
-    const o = options(req.query, ['approval', 'active']);
+    const o = options(req.query, ['approval', 'active', 'documentStatus']);
+    const { documentStatus } = req.query;
+    if (documentStatus !== undefined && !['draft', 'submitted', 'verified', 'rejected'].includes(documentStatus)) throw fail(400, 'Invalid document status');
     const filter = req.query.approval ? approvalFilter(req.query.approval) : {};
+    if (documentStatus) filter['verification.status'] = documentStatus === 'draft' ? { $in: ['draft', null] } : documentStatus;
     // Search/active filters resolve only mechanic accounts and stay bounded.
     if (req.query.search || req.query.active !== undefined) {
       const users = await User.find({ ...o.filter, role: 'mechanic' }).select('_id').limit(1001);
@@ -154,7 +157,8 @@ async function decide(req, res, next) {
       if (!user) throw fail(404, 'Mechanic account not found');
       const before = approvalStatus(previous), action = req.body.action;
       if (action === 'approve' && (!user.isActive || !user.isVerified)) throw fail(409, 'An active verified mechanic account is required');
-      if (action === 'approve' && previous.verification?.revision > 0 && previous.verification.status !== 'verified') throw fail(409, 'Review and verify the submitted documents before account approval');
+      if (action === 'approve' && (previous.requiresVerifiedDocuments || previous.verification?.revision > 0) &&
+          previous.verification?.status !== 'verified') throw fail(409, 'Review and verify the submitted documents before account approval');
       if (action === 'approve' && before === 'approved' || action === 'reject' && before !== 'pending' || action === 'revoke' && before !== 'approved') throw fail(409, 'Invalid approval transition; refresh application');
       const status = { approve: 'approved', reject: 'rejected', revoke: 'revoked' }[action];
       const updated = await Mechanic.findOneAndUpdate({ _id: previous._id, __v: version(previous) }, { $set: {

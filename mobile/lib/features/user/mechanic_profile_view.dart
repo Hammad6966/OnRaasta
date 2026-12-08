@@ -227,7 +227,7 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                           ),
                         ),
                       ),
-                      if (_bid.isApproved == true)
+                      if (_bid.cnicVerified)
                         Positioned(
                           bottom: 0,
                           right: 0,
@@ -424,6 +424,22 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
               iconColor: AppColors.darkPrimary,
               label: 'Offer ETA',
               value: _bid.eta == null ? 'Unavailable' : '${_bid.eta} min',
+              valueColor: Colors.white,
+            ),
+            const Divider(color: AppColors.darkBorder, height: 20),
+            if (_bid.estimatedBookingAt case final estimate?)
+              _AboutRow(
+                icon: Icons.event_outlined,
+                iconColor: AppColors.darkPrimary,
+                label: 'Estimated booking time',
+                value: localBookingTime(estimate),
+                valueColor: Colors.white,
+              ),
+            _AboutRow(
+              icon: Icons.badge_outlined,
+              iconColor: AppColors.darkPrimary,
+              label: 'CNIC verification',
+              value: _bid.cnicStatusLabel,
               valueColor: Colors.white,
             ),
             const Divider(color: AppColors.darkBorder, height: 20),

@@ -15,6 +15,7 @@ process = psutil.Process()
 baseline = process.memory_info().rss
 started = time.perf_counter()
 with TestClient(app) as client:
+    client.headers["X-Internal-API-Key"] = os.environ["INTERNAL_API_KEY"]
     load_ms = (time.perf_counter() - started) * 1000
     readiness = client.get("/ready")
     readiness.raise_for_status()

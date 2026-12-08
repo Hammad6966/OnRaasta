@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -48,7 +49,8 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
   late final AssignmentDetailController _assignment;
   AcceptedBooking get _booking => _assignment.booking;
   String get _currentStatus => _booking.job['status'] as String;
-  int get _stepIndex => _stepKeys.indexOf(_currentStatus);
+  int get _stepIndex => _stepKeys
+      .indexOf(_currentStatus == 'disputed' ? 'in_progress' : _currentStatus);
   bool get _isLoading => _assignment.updating;
   bool _navigating = false;
   bool get _canNavigate =>
@@ -208,6 +210,12 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
           JobSharingBanner(
               publisher: widget.tracking ?? JobTrackingPublisher.current,
               jobId: _booking.jobId),
+          if (_assignment.verified)
+            TextButton.icon(
+              onPressed: () => context.push('/jobs/${_booking.jobId}/files'),
+              icon: const Icon(Icons.attach_file),
+              label: Text(_currentStatus == 'completed' ? 'Photos and receipt' : 'Job photos'),
+            ),
           if (['accepted', 'en_route'].contains(_currentStatus))
             TextButton.icon(
               onPressed: _navigating || _isLoading ? null : _navigateToDriver,
@@ -525,6 +533,13 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
           onPressed: null);
     }
     switch (_currentStatus) {
+      case 'disputed':
+        return OnRaastaButton(
+            label: 'View dispute',
+            onPressed: () async {
+              await context.push('/jobs/${_booking.jobId}/dispute');
+              if (mounted) await _assignment.reload();
+            });
       case 'accepted':
         return OnRaastaButton(
             label: 'Start travel', onPressed: () => _updateStatus('en_route'));

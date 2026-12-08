@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show GoogleMap;
 // Existing platform interface isolates native maps.
 // ignore: depend_on_referenced_packages
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
@@ -13,6 +14,7 @@ import 'package:onraasta/core/widgets/assignment_panel.dart';
 import 'package:onraasta/core/widgets/onraasta_button.dart';
 import 'package:onraasta/features/mechanic/active_job_screen.dart';
 import 'package:onraasta/features/mechanic/submit_bid_screen.dart';
+import 'package:onraasta/features/mechanic/new_request_detail.dart';
 import 'package:onraasta/features/user/bidding_routes.dart';
 import 'package:onraasta/features/user/live_tracking_screen.dart';
 import 'package:onraasta/providers/assignment_controller.dart';
@@ -188,6 +190,31 @@ void main() {
       (tester) async {
     await open(tester, opportunityPage('bad', submit: true));
     expect(find.byType(InvalidBiddingArgumentsPage), findsOneWidget);
+  });
+  testWidgets('request map and vehicle use the authorized opportunity response',
+      (tester) async {
+    adapter.respond = (request) async {
+      expect(request.queryParameters['details'], 'true');
+      return apiResponse({
+        'jobId': 'job-1',
+        'isOpen': true,
+        'request': {
+          'jobId': 'job-1',
+          'location': {'lat': 32.5, 'lng': 74.0, 'address': 'Verified pin'},
+          'vehicle': {'make': 'Fixture', 'model': 'Car', 'year': 2020},
+          'faultClass': 'flat_tire',
+          'description': 'Tyre damage',
+          'distance': 3.0,
+        }
+      });
+    };
+    await open(tester, NewRequestDetailScreen(job: savedJob()));
+    final marker =
+        tester.widget<GoogleMap>(find.byType(GoogleMap)).markers.single;
+    expect(marker.position, const LatLng(32.5, 74.0));
+    expect(find.text('Verified pin'), findsOneWidget);
+    expect(find.text('Fixture Car 2020'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
   Future<void> bidForm(WidgetTester tester) async {
     await open(tester, SubmitBidScreen(job: savedJob()));

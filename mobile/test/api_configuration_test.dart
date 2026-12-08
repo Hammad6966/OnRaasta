@@ -3,6 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onraasta/core/constants/api_constants.dart';
 
 void main() {
+  test(
+      'release requires an explicit HTTPS backend and rejects saved development defaults',
+      () {
+    expect(
+        ApiConstants.releaseBaseUrl(
+            'https://api.example.test', 'http://localhost:5000/api'),
+        'https://api.example.test/api');
+    expect(ApiConstants.releaseBaseUrl('', 'https://api.example.test/api/'),
+        'https://api.example.test/api');
+    expect(() => ApiConstants.releaseBaseUrl('', ''), throwsFormatException);
+    expect(() => ApiConstants.releaseBaseUrl('http://localhost:5000', ''),
+        throwsFormatException);
+    expect(
+        () => ApiConstants.releaseBaseUrl(
+            '', 'https://user:secret@api.example.test/api'),
+        throwsFormatException);
+  });
   if (ApiConstants.hasConfiguredServer) {
     test('explicit build URLs override saved hosts and stale asset environment',
         () {

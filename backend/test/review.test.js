@@ -29,6 +29,25 @@ async function request(path, {id = ids.driver, method = 'GET', body, rawToken} =
 }
 const submit = (body = {stars: 5}, opts = {}) => request(`/jobs/${opts.jobId ?? ids.job}/review`, { method: 'POST', body, ...opts });
 const list = (query='',id=ids.driver) => request(`/mechanics/${ids.mechanic}/reviews${query}`, {id});
+test('admin comment moderation is audited, reversible and leaves the rating aggregate intact', async () => {
+  seed();
+  assert.equal((await submit({ stars: 4, comment: 'A comment for moderation' })).status, 200);
+  const flag = (flagged, id = ids.admin, reason = 'Reviewed inappropriate comment') => request(
+    `/admin/jobs/${ids.job}/review-flag`, { id, method: 'PATCH', body: { flagged, reason } });
+  assert.equal((await flag(true, ids.driver)).status, 403);
+  assert.equal((await flag(true, ids.admin, '')).status, 400);
+  assert.equal((await flag(true)).status, 200);
+  assert.equal((await flag(true)).status, 409);
+  const publicReview = (await list()).body.data;
+  assert.equal(publicReview.rating, 4);
+  assert.equal(publicReview.reviewCount, 1);
+  assert.equal(publicReview.reviews[0].comment, '');
+  assert.equal(publicReview.reviews[0].commentModerated, true);
+  assert.equal(f.data().AdminLog[0].action, 'review_flagged');
+  assert.equal((await flag(false)).status, 200);
+  assert.equal((await list()).body.data.reviews[0].comment, 'A comment for moderation');
+  assert.equal(f.data().AdminLog[1].action, 'review_unflagged');
+});
 test('completed review persists exact Job/Mechanic IDs and safe reputation response',async()=>{
   seed(); const r = await submit({stars:5,tags:['Professional'],comment:' <b>Great</b>\u0000 work '});
   assert.equal(r.status,200); assert.equal(r.body.data.jobId,ids.job); assert.equal(r.body.data.mechanicId,ids.mechanic);

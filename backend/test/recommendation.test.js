@@ -1,6 +1,7 @@
 const { test, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const { randomBytes } = require('node:crypto');
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = require('node:crypto').randomBytes(32).toString('hex');
 process.env.JWT_REFRESH_SECRET = require('node:crypto').randomBytes(32).toString('hex');
@@ -26,7 +27,7 @@ after(async () => { await new Promise(r => server.close(r)); presence.clear(); m
 beforeEach(() => { f.reset('fixture-only'); presence.clear(); inputs = []; response = scored; apiLimiter.resetKey('127.0.0.1'); });
 function seed() {
   Object.assign(f.data().Job[0], { aiDiagnosis: { fault_class: 'dead_battery', confidence: 0.85, skill_required: 'Auto Electrician' } });
-  Object.assign(f.data().Mechanic[0], { skills: ['Battery'], serviceRadius: 15, documents: { cnic_front: 'PRIVATE' } });
+  Object.assign(f.data().Mechanic[0], { skills: ['Battery'], serviceRadius: 15, reviewCount: 5, documents: { cnic_front: 'PRIVATE' } });
   f.data().Bid.push({ _id: ids.bid, jobId: ids.job, mechanicId: ids.mechanic, status: 'pending', labourCost: 500, partsCost: 0, totalCost: 500, eta: 10 });
 }
 async function online(userId = ids.mechanicUser, location = { lat: 31, lng: 74 }) {
@@ -40,7 +41,7 @@ async function request({ id = ids.driver, job = ids.job, query = '', token } = {
 }
 test('owner recommendation maps actual Job/Bid/Mechanic IDs and exact quote', async () => {
   seed(); await online(); const r = await request(); assert.equal(r.status, 200);
-  const row = r.body.data.rankings[0]; assert.equal(row.bidId, ids.bid); assert.equal(row.mechanicId, ids.mechanic); assert.equal(row.totalMinor, 50000); assert.equal(row.distanceKm, 0);
+  const row = r.body.data.rankings[0]; assert.equal(row.bidId, ids.bid); assert.equal(row.mechanicId, ids.mechanic); assert.equal(row.totalMinor, 50000); assert.equal(row.distanceKm, 0.5);
   assert.equal(r.body.data.jobId, ids.job); assert.equal(r.body.data.locationSource, 'foreground_presence'); assert.ok(Date.parse(r.body.data.expiresAt));
   assert.equal(inputs[0].mechanics[0].labourMinor, 50000); assert.equal(inputs[0].job.aiDiagnosis.fault_class, 'dead_battery');
   for (const privateField of ['PRIVATE', 'passwordHash', 'phone', 'documents', 'refreshToken']) assert.equal(JSON.stringify(r.body).includes(privateField), false);
@@ -86,10 +87,13 @@ test('assigned/completed/cancelled Job never recommends losing offers', async ()
   for (const status of ['accepted', 'en_route', 'arrived', 'in_progress', 'completed', 'cancelled']) { f.data().Job[0].status = status; assert.equal((await request()).status, 409); }
   assert.equal(inputs.length, 0);
 });
-test('unapproved and inactive accounts cannot remain candidates', async () => {
+test('unapproved, inactive and unverified accounts cannot remain candidates', async () => {
   seed(); await online(); f.data().Mechanic[0].isApproved = false;
   assert.deepEqual((await request()).body.data.rankings, []);
   f.data().Mechanic[0].isApproved = true; await online(); f.data().User.find(u => u._id === ids.mechanicUser).isActive = false;
+  assert.deepEqual((await request()).body.data.rankings, []); assert.equal(inputs.length, 0);
+  const account = f.data().User.find(u => u._id === ids.mechanicUser);
+  account.isActive = true; await online(); account.isVerified = false;
   assert.deepEqual((await request()).body.data.rankings, []); assert.equal(inputs.length, 0);
 });
 test('offline profiles and stored shop coordinates are never GPS substitutes', async () => {
@@ -103,11 +107,56 @@ test('stale presence lease excludes mechanic', async () => {
 test('configured radius and real Haversine distance govern inclusion', async () => {
   seed(); f.data().Mechanic[0].serviceRadius = 1; await online(ids.mechanicUser, { lat: 31.02, lng: 74 });
   assert.deepEqual((await request()).body.data.rankings, []);
-  f.data().Mechanic[0].serviceRadius = 15; const r = await request(); assert.equal(r.body.data.rankings.length, 1); assert.ok(Math.abs(r.body.data.rankings[0].distanceKm - 2.223898532891) < 1e-8);
+  f.data().Mechanic[0].serviceRadius = 15; const r = await request(); assert.equal(r.body.data.rankings.length, 1);
+  const row = r.body.data.rankings[0];
+  assert.equal(row.distanceKm, 2.5);
+  assert.equal(row.components.distanceScore, 1 - 2.5 / 15);
+  assert.equal('lat' in row || 'lng' in row, false);
 });
 test('missing persisted rating stays null and contributes zero', async () => {
   seed(); delete f.data().Mechanic[0].rating; await online(); const r = await request();
   assert.equal(inputs[0].mechanics[0].rating, null); assert.equal(r.body.data.rankings[0].rating, null); assert.equal(r.body.data.rankings[0].components.ratingScore, 0);
+});
+test('zero reviews are unrated and one review receives only one fifth of the rating weight', async () => {
+  seed(); await online();
+  const mechanic = f.data().Mechanic[0];
+  mechanic.rating = 5; mechanic.reviewCount = 0;
+  let result = await request();
+  assert.equal(result.body.data.rankings[0].rating, null);
+  assert.equal(result.body.data.rankings[0].components.ratingScore, 0);
+  mechanic.reviewCount = 1;
+  result = await request();
+  const row = result.body.data.rankings[0];
+  assert.equal(row.rating, 5); assert.equal(row.reviewCount, 1);
+  assert.equal(row.components.ratingScore, 0.2);
+});
+test('uncertain saved predictions and unknown faults never drive skill matching', async () => {
+  seed(); await online();
+  const job = f.data().Job[0];
+  job.aiDiagnosis.confidence = 0.64;
+  assert.equal((await request()).status, 200);
+  assert.equal(inputs[0].job.aiDiagnosis, null);
+  job.faultClass = 'unknown';
+  assert.equal((await request()).status, 200);
+  assert.equal(inputs[1].job.aiDiagnosis, null);
+});
+test('configured weights and scales are validated and forwarded', async () => {
+  seed(); await online(ids.mechanicUser, { lat: 31.05, lng: 74 });
+  const weights = { skillMatch: 0, distanceScore: 1, ratingScore: 0, priceScore: 0 };
+  response = input => {
+    const raw = scored(input);
+    raw.scoringPolicy = { weights, distanceScaleKm: 20, priceScaleMinor: 100000 };
+    for (const row of raw.mechanics) {
+      row.components.distanceScore = 1 - row.distanceKm / 20;
+      row.components.priceScore = 0.5;
+      row.score = row.components.distanceScore;
+    }
+    return raw;
+  };
+  const result = await request();
+  assert.equal(result.status, 200); assert.deepEqual(result.body.data.weights, weights);
+  weights.ratingScore = 1;
+  assert.equal((await request()).status, 503);
 });
 test('invalid quotes are excluded rather than receiving free-price scores', async () => {
   seed(); await online();
@@ -142,15 +191,17 @@ test('scoring is read-only for diagnosis and financial snapshots', async () => {
   await request(); assert.deepEqual(f.data().Job[0], job); assert.deepEqual(f.data().Bid[0], bid);
 });
 test('internal HTTP client has bounded timeout and never forwards user credentials', async () => {
-  const oldUrl = process.env.AI_SERVICE_URL, oldTimeout = process.env.AI_RECOMMEND_TIMEOUT_MS;
-  process.env.AI_SERVICE_URL = 'http://fixture.internal:8000'; process.env.AI_RECOMMEND_TIMEOUT_MS = '500';
+  const oldUrl = process.env.AI_SERVICE_URL, oldTimeout = process.env.AI_RECOMMEND_TIMEOUT_MS, oldKey = process.env.INTERNAL_API_KEY;
+  process.env.AI_SERVICE_URL = 'https://fixture.internal:8000'; process.env.AI_RECOMMEND_TIMEOUT_MS = '500';
+  process.env.INTERNAL_API_KEY = randomBytes(32).toString('hex');
   const calls = []; mock.method(axios, 'post', async (...args) => { calls.push(args); throw Object.assign(new Error('private transport'), { code: 'ECONNABORTED' }); });
   try {
     await assert.rejects(originalScore({ job: {}, mechanics: [] }), e => e.status === 503 && !e.message.includes('private'));
-    assert.equal(calls[0][0], 'http://fixture.internal:8000/recommend'); assert.equal(calls[0][2].timeout, 500); assert.equal(calls[0][2].maxRedirects, 0); assert.equal(calls[0][2].headers.Authorization, undefined);
+    assert.equal(calls[0][0], 'https://fixture.internal:8000/recommend'); assert.equal(calls[0][2].timeout, 500); assert.equal(calls[0][2].maxRedirects, 0); assert.equal(calls[0][2].headers.Authorization, undefined);
+    assert.equal(calls[0][2].headers['X-Internal-API-Key'], process.env.INTERNAL_API_KEY);
     process.env.AI_RECOMMEND_TIMEOUT_MS = '999999'; await assert.rejects(originalScore({}), e => e.status === 503); assert.equal(calls.length, 1);
     delete process.env.AI_SERVICE_URL; await assert.rejects(originalScore({}), e => e.status === 503);
-  } finally { axios.post.mock.restore(); if (oldUrl === undefined) delete process.env.AI_SERVICE_URL; else process.env.AI_SERVICE_URL = oldUrl; if (oldTimeout === undefined) delete process.env.AI_RECOMMEND_TIMEOUT_MS; else process.env.AI_RECOMMEND_TIMEOUT_MS = oldTimeout; }
+  } finally { axios.post.mock.restore(); if (oldUrl === undefined) delete process.env.AI_SERVICE_URL; else process.env.AI_SERVICE_URL = oldUrl; if (oldTimeout === undefined) delete process.env.AI_RECOMMEND_TIMEOUT_MS; else process.env.AI_RECOMMEND_TIMEOUT_MS = oldTimeout; if (oldKey === undefined) delete process.env.INTERNAL_API_KEY; else process.env.INTERNAL_API_KEY = oldKey; }
 });
 
 test('candidate scoring list is bounded and truncation is explicit', async () => {
@@ -165,14 +216,18 @@ test('candidate scoring list is bounded and truncation is explicit', async () =>
   }
   const r = await request(); assert.equal(r.status, 200); assert.equal(r.body.data.rankings.length, 100); assert.equal(r.body.data.truncated, true); assert.equal(inputs[0].mechanics.length, 100);
 });
-test('local Node-to-FastAPI HTTP integration with controlled Mongo fixtures', {
+test('local authenticated Node-to-FastAPI ranking, estimate and real text diagnosis', {
   skip: process.env.ONRAASTA_TEST_AI_HTTP !== 'true' && 'Set ONRAASTA_TEST_AI_HTTP=true to run the local Python service integration', timeout: 15000,
 }, async () => {
   const { spawn } = require('node:child_process');
   const reserve = require('node:net').createServer(); await new Promise(r => reserve.listen(0, '127.0.0.1', r)); const port = reserve.address().port; await new Promise(r => reserve.close(r));
-  const child = spawn('python', ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(port), '--log-level', 'warning'], { cwd: require('node:path').resolve(__dirname, '../../ai-service'), windowsHide: true, stdio: 'ignore' });
+  const key = randomBytes(32).toString('hex');
+  const child = spawn('python', ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(port), '--log-level', 'warning'], {
+    cwd: require('node:path').resolve(__dirname, '../../ai-service'), windowsHide: true, stdio: 'ignore',
+    env: { ...process.env, INTERNAL_API_KEY: key, ONRAASTA_DIAGNOSIS_VARIANT: 'int8', ONRAASTA_IMAGE_MODELS: '' },
+  });
   let startupError; child.on('error', e => { startupError = e; });
-  const oldUrl = process.env.AI_SERVICE_URL, oldTimeout = process.env.AI_RECOMMEND_TIMEOUT_MS;
+  const oldUrl = process.env.AI_SERVICE_URL, oldTimeout = process.env.AI_RECOMMEND_TIMEOUT_MS, oldKey = process.env.INTERNAL_API_KEY;
   try {
     let ready = false; const deadline = Date.now() + 8000;
     while (Date.now() < deadline && !startupError && child.exitCode === null) {
@@ -182,12 +237,30 @@ test('local Node-to-FastAPI HTTP integration with controlled Mongo fixtures', {
     }
     assert.ok(ready, 'Local FastAPI fixture failed to start');
     process.env.AI_SERVICE_URL = `http://127.0.0.1:${port}`; process.env.AI_RECOMMEND_TIMEOUT_MS = '2000';
+    process.env.INTERNAL_API_KEY = key;
     seed(); await online(); response = input => originalScore(input);
-    const r = await request(); assert.equal(r.status, 200); assert.equal(r.body.data.rankings[0].score, 0.9485);
+    const r = await request(); assert.equal(r.status, 200); assert.equal(r.body.data.rankings[0].score, 0.940166666667);
     assert.deepEqual(r.body.data.rankings[0].matchedSkills, ['Battery']); assert.equal(r.body.data.rankings[0].bidId, ids.bid);
+    const headers = { Authorization: `Bearer ${signAccessToken(f.data().User[0])}`, 'Content-Type': 'application/json' };
+    const estimate = await fetch(`${base}/api/ai/estimate?fault_class=dead_battery`, { headers });
+    assert.equal(estimate.status, 200);
+    assert.equal((await estimate.json()).currency, 'PKR');
+    if (process.env.ONRAASTA_TEST_REAL_MODELS === '1') {
+      const body = JSON.stringify({ text: 'The front tyre lost all air after hitting a nail.' });
+      const response = await fetch(`${base}/api/ai/diagnose/text`, { method: 'POST', headers, body });
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.ok(result.confidence > 0 && result.confidence < 1);
+      assert.ok(result.fault_class === 'unknown' || result.confidence >= 0.65);
+      const direct = await fetch(`${process.env.AI_SERVICE_URL}/diagnose/text`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Internal-API-Key': key }, body });
+      assert.deepEqual(result, await direct.json());
+      console.log(`Local INT8 proxy fixture: ${result.fault_class} (${result.confidence})`);
+    }
   } finally {
     if (oldUrl === undefined) delete process.env.AI_SERVICE_URL; else process.env.AI_SERVICE_URL = oldUrl;
     if (oldTimeout === undefined) delete process.env.AI_RECOMMEND_TIMEOUT_MS; else process.env.AI_RECOMMEND_TIMEOUT_MS = oldTimeout;
+    if (oldKey === undefined) delete process.env.INTERNAL_API_KEY; else process.env.INTERNAL_API_KEY = oldKey;
     const exited = new Promise(resolve => child.once('exit', resolve)); child.kill(); if (child.exitCode === null) await Promise.race([exited, new Promise(r => setTimeout(r, 1000))]);
   }
 });

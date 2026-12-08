@@ -4,17 +4,14 @@ const presence = require('../services/presence.service');
 const Job = require('../models/Job');
 const { approvedMechanic, sameId } = require('../services/access.service');
 const fail = require('../utils/http-error');
+const deadlines = require('../services/job-deadlines.service');
 
 const getNearby = async (req, res, next) => {
   try {
     const eligible = await presence.nearby(Number(req.query.lat), Number(req.query.lng));
-    const data = await Promise.all(eligible.filter(({ entry }) => presence.current(entry)).map(async ({ entry, mechanic, user, distance }) => ({
-      _id: entry.mechanicId, userId: { _id: user.id, name: user.name },
-      skills: mechanic.skills, serviceRadius: entry.serviceRadius, shopAddress: mechanic.shopAddress,
-      lat: entry.lat, lng: entry.lng, isOnline: true, isApproved: true,
-      rating: mechanic.rating, reviewCount: mechanic.reviewCount, totalJobs: await Job.countDocuments({ mechanicId: mechanic._id, status: 'completed' }), distance,
-    })));
-    res.json({ success: true, data: data.filter(item => presence.isOnline(item._id)) });
+    const availableCount = eligible.filter(({ entry }) =>
+      presence.current(entry) && presence.isOnline(entry.mechanicId)).length;
+    res.set('Cache-Control', 'no-store').json({ success: true, data: { availableCount } });
   } catch (err) { next(err); }
 };
 // Foreground reconnect recovery only: no accepted-job/assignment recovery here.
@@ -23,10 +20,10 @@ const getOpenRequests = async (req, res, next) => {
     const mechanic = await approvedMechanic(req.user);
     const active = (await presence.eligibleEntries()).find(({ entry }) => sameId(entry.mechanicId, mechanic._id));
     if (!active || !presence.current(active.entry)) throw fail(409, 'Go online before loading nearby requests');
-    const jobs = await Job.find({ status: { $in: ['pending', 'bidding'] }, acceptedBidId: null }).sort({ createdAt: -1 });
-    const data = jobs.filter(job => presence.validCoordinates(job.location)).map(job => ({
+    const jobs = await Job.find(deadlines.openFilter(new Date())).select('+dismissedMechanics').sort({ createdAt: -1 });
+    const data = jobs.filter(job => !deadlines.dismissed(job, mechanic._id) && presence.validCoordinates(job.location)).map(job => ({
       jobId: String(job._id), description: job.description, location: job.location,
-      faultClass: job.faultClass, aiDiagnosis: job.aiDiagnosis, createdAt: job.createdAt,
+      faultClass: job.faultClass, aiDiagnosis: job.aiDiagnosis, createdAt: job.createdAt, expiresAt: job.expiresAt,
       distance: presence.haversine(active.entry.lat, active.entry.lng, job.location.lat, job.location.lng),
     })).filter(job => job.distance <= active.entry.serviceRadius).slice(0, 100);
     if (!presence.current(active.entry)) throw fail(409, 'Availability changed');

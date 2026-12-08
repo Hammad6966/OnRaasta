@@ -33,6 +33,10 @@ const userSchema = new mongoose.Schema(
     },
     isVerified: { type: Boolean, default: false },
     isActive:   { type: Boolean, default: true  },
+    registrationOtp: { type: new mongoose.Schema({
+      id: String, proofHash: String, providerSid: String, delivery: String, ready: Boolean,
+      expiresAt: Date, resendAt: Date, attempts: Number, checkingUntil: Date,
+    }, { _id: false }), select: false },
     photo: { fileId: mongoose.Schema.Types.ObjectId, updatedAt: Date },
     vehicleIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Vehicle' }],
     emergencyContacts: [

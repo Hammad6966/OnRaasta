@@ -25,9 +25,15 @@ export function createAdminClient(storage: Store, send: typeof fetch, unauthoriz
     if (result.status === 401 || result.status === 403) {
       clear(); unauthorized(); throw new AdminApiError('Administrative access expired or unavailable. Sign in again.', result.status);
     }
-    const body = binary && result.ok ? await result.blob() : await result.json();
+    let body;
+    try { body = binary && result.ok ? await result.blob() : await result.json(); }
+    catch {
+      if (storage.getItem('admin_token') !== expected) throw new AdminApiError('Session changed. Reload this page.', 401);
+      throw new AdminApiError('The server returned an unreadable response. Refresh before retrying.', result.status);
+    }
     if (storage.getItem('admin_token') !== expected) throw new AdminApiError('Session changed. Reload this page.', 401);
-    if (!result.ok || !binary && !body.success) throw new AdminApiError(body.message || 'Request failed. Please retry.', result.status);
+    if (!result.ok || !binary && body?.success !== true) throw new AdminApiError(
+      typeof body?.message === 'string' ? body.message : 'Request failed. Please retry.', result.status);
     return body as T;
   }
   return { request, token, clear };

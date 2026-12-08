@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show GoogleMap;
 // The Maps plugin's existing platform interface is used only to isolate native UI.
 // ignore: depend_on_referenced_packages
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart';
@@ -17,6 +18,7 @@ import 'package:onraasta/features/user/report_breakdown_screen.dart';
 import 'package:onraasta/services/ai_service.dart';
 import 'package:onraasta/services/api_service.dart';
 import 'package:onraasta/services/breakdown_speech_service.dart';
+import 'package:onraasta/services/job_files_service.dart';
 import 'package:onraasta/services/socket_service.dart';
 
 class _MapPlatform extends GoogleMapsFlutterPlatform {
@@ -30,6 +32,22 @@ class _MapPlatform extends GoogleMapsFlutterPlatform {
   }) =>
       const SizedBox();
 }
+
+class _JobFiles extends JobFilesService {
+  final uploads = <(String, int)>[];
+  bool rejectNext = false;
+  @override
+  Future<void> upload(String jobId, int slot, File file) async {
+    uploads.add((jobId, slot));
+    if (rejectNext) {
+      rejectNext = false;
+      throw StateError('Fixture upload interrupted');
+    }
+  }
+}
+
+final descriptionField = find.byWidgetPredicate((widget) =>
+    widget is TextField && widget.key != const Key('breakdown-address'));
 
 class _ApiAdapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
@@ -105,6 +123,14 @@ class _Diagnosis extends AiService {
   String fault = 'dead_battery';
   bool photoUnavailable = false;
   int analyzedPhotos = 0;
+  final estimateFaults = <String>[];
+  bool estimateUnavailable = false;
+
+  @override
+  Future<({int min, int max})?> repairEstimate(String faultClass) async {
+    estimateFaults.add(faultClass);
+    return estimateUnavailable ? null : (min: 500, max: 1500);
+  }
 
   @override
   Future<Map<String, dynamic>> diagnosePhotos(List<File> photos,
@@ -163,6 +189,7 @@ void main() {
   late GoRouter router;
   late _Speech speech;
   late _Diagnosis diagnosis;
+  late _JobFiles files;
   Map<String, dynamic>? receivedJob;
 
   setUp(() {
@@ -175,12 +202,14 @@ void main() {
     receivedJob = null;
     speech = _Speech();
     diagnosis = _Diagnosis();
+    files = _JobFiles();
     router = GoRouter(routes: [
       GoRoute(
           path: '/',
           builder: (_, __) => ReportBreakdownScreen(
               speech: speech,
               aiService: diagnosis,
+              jobFiles: files,
               photoPicker: () async => _FixturePhoto())),
       GoRoute(
         path: '/mechanics-found',
@@ -237,14 +266,22 @@ void main() {
         .setMockMessageHandler('flutter/assets', null);
   });
 
-  Future<VoidCallback> openReport(WidgetTester tester) async {
+  Future<Future<void> Function()> openReport(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
     // Three characters avoid scheduling an unrelated diagnosis request.
-    await tester.enterText(find.byType(TextField), 'SOS');
-    return tester
-        .widget<OnRaastaButton>(find.byType(OnRaastaButton))
-        .onPressed!;
+    await tester.enterText(descriptionField, 'SOS');
+    final press =
+        tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).onPressed!;
+    return () async {
+      press();
+      await tester.pump(const Duration(milliseconds: 300));
+      final confirm = find.text('Confirm and find mechanics');
+      if (confirm.evaluate().isNotEmpty) {
+        await tester.tap(confirm);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    };
   }
 
   Future<void> finish(WidgetTester tester) async {
@@ -271,7 +308,7 @@ void main() {
   }
 
   String description(WidgetTester tester) =>
-      tester.widget<TextField>(find.byType(TextField)).controller!.text;
+      tester.widget<TextField>(descriptionField).controller!.text;
 
   test('voice language choices use only exposed English and Urdu locales', () {
     expect(breakdownSpeechLanguages(['fr-FR', 'en_US']),
@@ -400,7 +437,7 @@ void main() {
     adapter.respond =
         (_) async => _jsonResponse({'success': true, 'data': savedJob});
     final submit = await openReport(tester);
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(receivedJob, savedJob);
     expect(find.text('Mechanics destination'), findsOneWidget);
@@ -411,23 +448,81 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets(
+      'corrected pin survives a later GPS fix and requires confirmation',
+      (tester) async {
+    adapter.respond = (_) async => _jsonResponse({
+          'success': true,
+          'data': {'_id': 'corrected-request'}
+        });
+    final submit = await openReport(tester);
+    final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
+    map.markers.single.onDragEnd!(const LatLng(32.1, 73.1));
+    await tester.pumpAndSettle();
+    await tapVoice(tester, find.text('Retry GPS location'));
+    expect(
+        tester
+            .widget<GoogleMap>(find.byType(GoogleMap))
+            .markers
+            .single
+            .position,
+        const LatLng(32.1, 73.1));
+    final address = find.byKey(const Key('breakdown-address'));
+    await tester.ensureVisible(address);
+    await tester.enterText(address, 'East bridge entrance');
+    tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).onPressed!();
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm breakdown location'), findsOneWidget);
+    expect(adapter.requests, isEmpty);
+    await tester.tap(find.text('Adjust pin'));
+    await tester.pumpAndSettle();
+    expect(adapter.requests, isEmpty);
+    await submit();
+    await tester.pumpAndSettle();
+    expect(adapter.requests.single.data['location'],
+        {'lat': 32.1, 'lng': 73.1, 'address': 'East bridge entrance'});
+    await finish(tester);
+  });
+
+  testWidgets(
+      'optional photo retry reuses the saved request and never resubmits it',
+      (tester) async {
+    adapter.respond = (_) async => _jsonResponse({
+          'success': true,
+          'data': {'_id': 'existing-request'}
+        });
+    final submit = await openReport(tester);
+    await tapVoice(tester, find.text('Add').first);
+    files.rejectNext = true;
+    await submit();
+    await tester.pumpAndSettle();
+    expect(find.text('Request saved'), findsOneWidget);
+    expect(receivedJob, isNull);
+    await tester.tap(find.text('Retry photos'));
+    await tester.pumpAndSettle();
+    expect(adapter.requests.map((r) => r.path), ['/jobs']);
+    expect(files.uploads, [('existing-request', 0), ('existing-request', 0)]);
+    expect(receivedJob?['_id'], 'existing-request');
+    await finish(tester);
+  });
+
   testWidgets('includes a model suggestion only after explicit confirmation',
       (tester) async {
     final submit = await openReport(tester);
     adapter.respond = (_) async => _jsonResponse({'success': false});
-    await tester.enterText(find.byType(TextField), 'Engine does not crank');
+    await tester.enterText(descriptionField, 'Engine does not crank');
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
     expect(find.text('AI suggestion'), findsOneWidget);
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.single.data['aiDiagnosis'], isNull);
     await tapVoice(tester, find.text('Confirm suggestion'));
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.last.data['aiDiagnosis']['fault_class'],
         'dead_battery');
-    await tester.enterText(find.byType(TextField), 'New symptom after editing');
+    await tester.enterText(descriptionField, 'New symptom after editing');
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
     expect(find.text('Confirm suggestion'), findsOneWidget);
@@ -441,12 +536,15 @@ void main() {
     await tapVoice(tester, find.text('Add').first);
     await tapVoice(tester, find.text('Analyze photos'));
     expect(diagnosis.analyzedPhotos, 1);
+    expect(diagnosis.estimateFaults, isEmpty);
     expect(find.textContaining('91% model score'), findsOneWidget);
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.single.data, isNot(contains('faultClass')));
     await tapVoice(tester, find.text('Confirm flat tyre suggestion'));
-    submit();
+    expect(diagnosis.estimateFaults, ['flat_tire']);
+    expect(find.textContaining('Indicative estimate: PKR 500'), findsOneWidget);
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.last.data['faultClass'], 'flat_tire');
     expect(adapter.requests.last.data['aiDiagnosis'], isNull);
@@ -469,7 +567,8 @@ void main() {
     expect(find.textContaining('Photo analysis unavailable'), findsOneWidget);
     await tapVoice(tester, find.text('Choose a fault manually (optional)'));
     await tapVoice(tester, find.text('Flat tyre'));
-    submit();
+    expect(diagnosis.estimateFaults, ['flat_tire']);
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.single.data['faultClass'], 'flat_tire');
     expect(receivedJob?['_id'], 'manual-photo-job');
@@ -487,7 +586,7 @@ void main() {
             'success': true,
             'data': {'_id': 'manual-job'}
           });
-      await tester.enterText(find.byType(TextField), 'Air escaped from a tyre');
+      await tester.enterText(descriptionField, 'Air escaped from a tyre');
       await tester.pump(const Duration(milliseconds: 800));
       await tester.pumpAndSettle();
       expect(
@@ -498,7 +597,7 @@ void main() {
       expect(find.text('Confirm suggestion'), findsNothing);
       await tapVoice(tester, find.text('Choose a fault manually (optional)'));
       await tapVoice(tester, find.text('Flat tyre'));
-      submit();
+      await submit();
       await tester.pumpAndSettle();
       expect(adapter.requests.single.data['faultClass'], 'flat_tire');
       expect(adapter.requests.single.data['aiDiagnosis'], isNull);
@@ -519,7 +618,7 @@ void main() {
     testWidgets('rejects ${entry.key} without navigating', (tester) async {
       adapter.respond =
           (_) async => _jsonResponse({'success': true, 'data': entry.value});
-      (await openReport(tester))();
+      await (await openReport(tester))();
       await tester.pumpAndSettle();
       expect(receivedJob, isNull);
       expect(
@@ -544,7 +643,7 @@ void main() {
     testWidgets('rejects malformed envelope ${jsonEncode(body)}',
         (tester) async {
       adapter.respond = (_) async => _jsonResponse(body);
-      (await openReport(tester))();
+      await (await openReport(tester))();
       await tester.pumpAndSettle();
       expect(receivedJob, isNull);
       expect(
@@ -557,7 +656,7 @@ void main() {
       (tester) async {
     adapter.respond = (_) async =>
         _jsonResponse({'success': false, 'message': 'Request rejected'});
-    (await openReport(tester))();
+    await (await openReport(tester))();
     await tester.pumpAndSettle();
     expect(receivedJob, isNull);
     expect(find.text('Request rejected'), findsOneWidget);
@@ -568,7 +667,7 @@ void main() {
       (tester) async {
     adapter.respond =
         (_) async => _jsonResponse({'message': <String>[]}, status: 500);
-    (await openReport(tester))();
+    await (await openReport(tester))();
     await tester.pumpAndSettle();
     expect(receivedJob, isNull);
     expect(
@@ -581,13 +680,13 @@ void main() {
     final response = Completer<ResponseBody>();
     adapter.respond = (_) => response.future;
     final submit = await openReport(tester);
-    submit();
-    submit(); // Includes the asynchronous secure-storage lookup window.
+    await submit();
+    await submit(); // Includes the asynchronous secure-storage lookup window.
     await waitForRequest(tester);
     expect(adapter.requests, hasLength(1));
     expect(tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).isLoading,
         isTrue);
-    submit();
+    await submit();
     await tester.pump();
     expect(adapter.requests, hasLength(1));
     response.complete(_jsonResponse({
@@ -605,7 +704,7 @@ void main() {
           type: DioExceptionType.connectionError,
         );
     final submit = await openReport(tester);
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(receivedJob, isNull);
     expect(
@@ -616,7 +715,7 @@ void main() {
           'success': true,
           'data': {'_id': 'retry-job-id'}
         });
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests, hasLength(2));
     expect(receivedJob?['_id'], 'retry-job-id');
@@ -626,7 +725,7 @@ void main() {
   testWidgets('handles a non-JSON backend error without navigating',
       (tester) async {
     adapter.respond = (_) async => ResponseBody.fromString('Unavailable', 503);
-    (await openReport(tester))();
+    await (await openReport(tester))();
     await tester.pumpAndSettle();
     expect(receivedJob, isNull);
     expect(
@@ -657,13 +756,32 @@ void main() {
             const MethodChannel('flutter.baseflow.com/geolocator'),
             (_) async => 0);
     final submit = await openReport(tester);
-    submit();
+    await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests, isEmpty);
     expect(receivedJob, isNull);
-    expect(find.textContaining('A current GPS location is required'),
-        findsOneWidget);
+    expect(find.textContaining('Set a breakdown location'), findsOneWidget);
     expect(find.text('Retry GPS location'), findsOneWidget);
+    await tapVoice(tester, find.text('Enter coordinates'));
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Latitude'), '91');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Longitude'), '74');
+    await tester.tap(find.text('Set pin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a number from -90 to 90.'), findsOneWidget);
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Latitude'), '32.5');
+    await tester.tap(find.text('Set pin'));
+    await tester.pumpAndSettle();
+    adapter.respond = (_) async => _jsonResponse({
+          'success': true,
+          'data': {'_id': 'manual-point'}
+        });
+    await submit();
+    await tester.pumpAndSettle();
+    expect(
+        adapter.requests.single.data['location'], {'lat': 32.5, 'lng': 74.0});
     await finish(tester);
   });
 }

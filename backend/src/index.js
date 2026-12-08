@@ -14,6 +14,7 @@ async function connectWithRetry(attempt = 1) {
     // Never silently drop indexes or repair existing records during startup.
     if (!readOnly) {
       await Bid.createIndexes();
+      await require('./models/Job').createIndexes();
       await require('./models/Notification').createIndexes();
       await require('./models/SosAlert').createIndexes();
       await require('./models/LocationShare').createIndexes();
@@ -23,6 +24,12 @@ async function connectWithRetry(attempt = 1) {
       const AdminLog = require('./models/AdminLog');
       await AdminLog.createCollection();
       await AdminLog.createIndexes();
+      const Dispute = require('./models/Dispute');
+      await Dispute.createCollection();
+      await Dispute.createIndexes();
+      const JobPhoto = require('./models/JobPhoto');
+      await JobPhoto.createCollection();
+      await JobPhoto.createIndexes();
       const DocumentReview = require('./models/DocumentReview');
       await DocumentReview.createCollection();
       await DocumentReview.createIndexes();
@@ -31,11 +38,15 @@ async function connectWithRetry(attempt = 1) {
       initSocket(server);
     }
     const port = process.env.PORT || 5000;
-    server.listen(port, process.env.HOST || '0.0.0.0', () => console.log(`OnRaasta backend running on port ${port}${readOnly ? ' (read-only verification)' : ''}`));
+    const localOtp = process.env.OTP_DELIVERY_MODE === 'development';
+    const host = process.env.HOST || (localOtp ? '127.0.0.1' : '0.0.0.0');
+    if (localOtp && !['127.0.0.1', '::1'].includes(host)) throw new Error('Development OTP requires a loopback listener');
+    server.listen(port, host, () => console.log(`OnRaasta backend running on port ${port}${readOnly ? ' (read-only verification)' : ''}`));
   } catch (err) {
-    console.error(`Startup attempt ${attempt} failed:`);
-    console.error('Error:', err.message);
-    console.error('Error code:', err.code || 'N/A');
+    console.error(JSON.stringify({
+      level: 'error', event: 'backend_startup_failed', attempt,
+      code: Number.isInteger(err.code) ? err.code : undefined,
+    }));
 
     if (attempt < 5) {
       setTimeout(() => connectWithRetry(attempt + 1), 5000);

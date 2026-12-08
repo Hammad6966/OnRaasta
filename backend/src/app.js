@@ -16,7 +16,7 @@ app.get('/ready', async (req, res) => {
 });
 app.use(cors({ origin: require('./utils/cors-origins')() }));
 app.use(helmet());
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev', {
+if (process.env.NODE_ENV !== 'test') app.use(morgan(require('./utils/access-log'), {
   skip: req => req.path === '/share' || req.path.startsWith('/share/'),
 }));
 const sharing = require('./routes/location-shares.routes');
@@ -29,11 +29,13 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+app.use('/api/ai', require('./routes/ai.routes'));
 app.use(express.json({ limit: '10mb' }));
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/users', require('./routes/users.routes'));
 app.use('/api/mechanics', require('./routes/mechanics.routes'));
 app.use('/api/jobs', require('./routes/jobs.routes'));
+app.use('/api/disputes', require('./routes/disputes.routes').participant);
 app.use('/api/bids', require('./routes/bids.routes'));
 app.use('/api/notifications', require('./routes/notifications.routes'));
 app.use('/api/push-devices', require('./routes/push-devices.routes'));

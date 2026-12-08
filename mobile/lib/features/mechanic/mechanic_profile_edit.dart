@@ -1,5 +1,6 @@
 import '../../core/widgets/profile_avatar.dart';
 import 'package:flutter/material.dart';
+import '../../core/validation/account_validation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -77,8 +78,7 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
 
   Future<void> _save() async {
     if (_profile.saving || _profile.loading) return;
-    if (_nameCtrl.text.trim().length < 2 ||
-        _nameCtrl.text.length > 100 ||
+    if (nameError(_nameCtrl.text) != null ||
         _addressCtrl.text.length > 500) {
       setState(() => _validation =
           'Check name (2?100 characters) and address (up to 500).');

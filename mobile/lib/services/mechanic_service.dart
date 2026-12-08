@@ -46,38 +46,33 @@ class MechanicService {
     return data;
   }
 
-  Future<List<Map<String, dynamic>>> nearby(GpsPoint point) async {
+  Future<void> declineRequest(String jobId) async {
+    try {
+      final response =
+          await ApiService.instance.dio.patch('/jobs/$jobId/decline');
+      if (objectMap(response.data)['success'] != true) {
+        throw const SocketFailure(
+            'Decline could not be confirmed. Please retry.');
+      }
+    } on DioException catch (error) {
+      final data = objectMap(error.response?.data);
+      throw SocketFailure(
+          textValue(data['message']) ??
+              'Unable to decline this request. Check your connection and try again.',
+          error.response?.statusCode);
+    }
+  }
+
+  Future<int> nearbyCount(GpsPoint point) async {
     if (!point.valid) {
       throw const LocationFailure(
           'Valid location is required for nearby discovery.');
     }
-    final data = await _get('/mechanics/nearby', point.toJson());
-    if (data is! List) {
+    final data = objectMap(await _get('/mechanics/nearby', point.toJson()));
+    final count = data['availableCount'];
+    if (count is! int || count < 0) {
       throw const SocketFailure('Invalid nearby mechanics response.');
     }
-    final result = <Map<String, dynamic>>[];
-    for (final raw in data) {
-      final item = objectMap(raw);
-      final lat = finiteNumber(item['lat']),
-          lng = finiteNumber(item['lng']),
-          distance = finiteNumber(item['distance']),
-          radius = finiteNumber(item['serviceRadius']);
-      if (objectId(item['_id']) == null ||
-          lat == null ||
-          lng == null ||
-          !GpsPoint(lat, lng).valid ||
-          distance == null ||
-          distance < 0 ||
-          radius == null ||
-          radius < 1 ||
-          radius > 100 ||
-          distance > radius ||
-          item['isApproved'] != true ||
-          item['isOnline'] != true) {
-        continue;
-      }
-      result.add(item);
-    }
-    return result;
+    return count;
   }
 }

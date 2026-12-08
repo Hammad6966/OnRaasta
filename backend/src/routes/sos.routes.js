@@ -83,7 +83,8 @@ function list(filterFor, serialize) {
   return async (req, res, next) => {
     try {
       const { before, limit = '20', status } = req.query;
-      if (typeof limit !== 'string' || !/^[1-9]\d?$/.test(limit) || +limit > 50 ||
+      if (Object.keys(req.query).some(key => !['before', 'limit', 'status'].includes(key)) ||
+          typeof limit !== 'string' || !/^[1-9]\d?$/.test(limit) || +limit > 50 ||
           before !== undefined && (typeof before !== 'string' || !idPattern.test(before)) ||
           status !== undefined && !['active', 'resolved', 'cancelled'].includes(status)) {
         throw fail(400, 'Invalid SOS history filter');
@@ -115,6 +116,10 @@ async function adminOutput(alert) {
   return { ...output(alert), driver: driver ? { name: driver.name, phone: driver.phone } : null };
 }
 admin.get('/', list(() => ({}), adminOutput));
+admin.get('/active-count', async (req, res, next) => {
+  try { res.json({ success: true, data: { count: await Sos.countDocuments({ status: 'active' }) } }); }
+  catch (error) { next(error); }
+});
 admin.get('/:id', id, async (req, res, next) => {
   try {
     const row = await Sos.findById(req.params.id);

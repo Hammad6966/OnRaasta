@@ -7,13 +7,16 @@ import '../services/socket_service.dart';
 class OpportunityController extends ChangeNotifier {
   final String jobId;
   final PresenceSocket socket;
-  final Future<bool> Function(String) load;
+  final Future<bool> Function(String)? load;
+  final Future<Map<String, dynamic>> Function(String)? loadDetails;
+  Map<String, dynamic>? request;
   bool loading = false, isOpen = false, _closed = false, _disposed = false;
   int _generation = 0;
   String? error;
   bool get canBid => isOpen && !loading && !_closed && error == null;
   OpportunityController(
-      {required this.jobId, required this.socket, required this.load}) {
+      {required this.jobId, required this.socket, this.load, this.loadDetails})
+      : assert((load == null) != (loadDetails == null)) {
     socket.on('job:unavailable', _unavailable);
     socket.on('connect', _connected);
     socket.on('session:ended', _ended);
@@ -30,6 +33,7 @@ class OpportunityController extends ChangeNotifier {
   void _ended(dynamic _) {
     ++_generation;
     isOpen = false;
+    request = null;
     loading = false;
     error = 'Session ended. Please sign in again.';
     _notify();
@@ -43,6 +47,7 @@ class OpportunityController extends ChangeNotifier {
     ++_generation;
     _closed = true;
     isOpen = false;
+    request = null;
     loading = false;
     error = 'This job is no longer accepting bids.';
     _notify();
@@ -55,16 +60,21 @@ class OpportunityController extends ChangeNotifier {
     error = null;
     _notify();
     try {
-      final result = await load(jobId);
+      final details = await loadDetails?.call(jobId);
+      final result =
+          details == null ? await load!(jobId) : details['isOpen'] == true;
       if (_disposed || generation != _generation) return;
       if (!result) {
         close();
         return;
       }
       isOpen = true;
+      final saved = objectMap(details?['request']);
+      request = objectId(saved['jobId']) == jobId ? saved : null;
     } catch (e) {
       if (_disposed || generation != _generation) return;
       isOpen = false;
+      request = null;
       error = e is AssignmentFailure
           ? e.message
           : 'Could not check job availability. Please retry.';

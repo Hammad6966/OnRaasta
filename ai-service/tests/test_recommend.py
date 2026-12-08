@@ -93,6 +93,29 @@ class FormulaTests(unittest.TestCase):
         data = body([candidate(9), candidate(3)])
         self.assertEqual([r.bidId for r in rank(RecommendRequest.model_validate(data)).mechanics], [f"{3:024x}", f"{9:024x}"])
 
+    def test_synthetic_ranking_scenarios(self):
+        closest = candidate(2, lat=31.01, rating=4.0)
+        distant = candidate(3, lat=31.09, rating=5.0)
+        incompatible = candidate(4, skills=["Brakes"], rating=4.5)
+        unrated = candidate(5, lat=31.02, rating=None)
+        out_of_radius = candidate(6, lat=31.14, serviceRadius=10.0)
+        scenarios = [
+            ("battery / mixed eligible bids", "dead_battery",
+             [distant, out_of_radius, incompatible, closest, unrated], [2, 3, 5, 4]),
+            ("brakes / same bids", "brake_failure", [distant, incompatible, closest], [4, 2, 3]),
+            ("equal scores", "dead_battery", [candidate(9), candidate(8)], [8, 9]),
+            ("no skill match / manual bid still listed", "suspension_issue", [incompatible], [4]),
+            ("no candidates", "dead_battery", [], []),
+        ]
+        for name, fault, candidates, expected in scenarios:
+            with self.subTest(name=name):
+                rows = rank(RecommendRequest.model_validate(body(candidates, fault))).mechanics
+                result = [(int(row.bidId, 16), round(row.score, 6)) for row in rows]
+                print(f"Synthetic {name}: {result}")
+                self.assertEqual([key for key, _ in result], expected)
+                if name.startswith("no skill"):
+                    self.assertEqual(rows[0].components.skillMatch, 0)
+
     def test_policy_matches_persisted_diagnosis_vocabulary(self):
         from pathlib import Path
         costs = json.loads((Path(__file__).parent.parent / "data" / "cost_ranges.json").read_text())
@@ -138,6 +161,7 @@ class EndpointTests(unittest.IsolatedAsyncioTestCase):
         status, result = await self.post(body())
         self.assertEqual(status, 200)
         self.assertEqual(result["policyVersion"], "weighted_rules_v1")
+        self.assertEqual(result["scoringPolicy"]["weights"]["skillMatch"], 0.35)
         self.assertEqual(result["mechanics"][0]["bidId"], f"{2:024x}")
         self.assertNotIn("lat", result["mechanics"][0])
 

@@ -8,17 +8,19 @@ class StatusBadge extends StatelessWidget {
   const StatusBadge({super.key, required this.status});
 
   static const _statusColors = <String, Color>{
-    'pending':     AppColors.darkWarning,
-    'bidding':     AppColors.darkPrimary,
-    'accepted':    AppColors.darkSuccess,
-    'en_route':    AppColors.darkPrimary,
-    'arrived':     AppColors.darkSuccess,
+    'pending': AppColors.darkWarning,
+    'bidding': AppColors.darkPrimary,
+    'accepted': AppColors.darkSuccess,
+    'en_route': AppColors.darkPrimary,
+    'arrived': AppColors.darkSuccess,
     'in_progress': AppColors.darkAccent,
-    'completed':   AppColors.darkSuccess,
-    'cancelled':   AppColors.darkError,
+    'disputed': AppColors.darkError,
+    'completed': AppColors.darkSuccess,
+    'cancelled': AppColors.darkError,
   };
 
-  Color get _color => _statusColors[status.toLowerCase()] ?? AppColors.darkTextSecondary;
+  Color get _color =>
+      _statusColors[status.toLowerCase()] ?? AppColors.darkTextSecondary;
 
   String get _label => status
       .replaceAll('_', ' ')

@@ -9,8 +9,9 @@ import {
   Users,
   Shield,
   BarChart2,
-  AlertCircle,
+  ClipboardList,
   Siren,
+  Scale,
 } from 'lucide-react';
 import './globals.css';
 
@@ -19,7 +20,8 @@ const NAV = [
   { label: 'Users',        href: '/users',       icon: Users           },
   { label: 'Verification', href: '/verification',icon: Shield          },
   { label: 'Analytics',    href: '/analytics',   icon: BarChart2       },
-  { label: 'Disputes',     href: '/disputes',    icon: AlertCircle     },
+  { label: 'Jobs',         href: '/jobs',        icon: ClipboardList   },
+  { label: 'Disputes',     href: '/disputes',    icon: Scale           },
   { label: 'SOS Alerts',   href: '/sos',         icon: Siren           },
 ];
 
@@ -30,8 +32,7 @@ function Sidebar() {
 
   return (
     <aside
-      style={{ width: 240 }}
-      className="fixed top-0 left-0 h-screen flex flex-col bg-[#0F2040] border-r border-[#1E3A5F] z-50"
+      className="flex flex-col bg-[#0F2040] border-b lg:border-b-0 lg:border-r border-[#1E3A5F] lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 lg:z-50"
     >
       {/* Logo */}
       <div className="px-6 py-6 border-b border-[#1E3A5F]">
@@ -43,7 +44,7 @@ function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
+      <nav aria-label="Admin pages" className="flex flex-wrap gap-1 px-4 py-3 lg:block lg:flex-1 lg:py-6 lg:space-y-1 lg:overflow-y-auto">
         {NAV.map(({ label, href, icon: Icon }) => {
           const active =
             href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -51,6 +52,7 @@ function Sidebar() {
             <Link
               key={href}
               href={href}
+              aria-current={active ? 'page' : undefined}
               className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
                 active
                   ? 'bg-[#2563EB] text-white'
@@ -101,7 +103,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Sidebar />
-      <main style={{ marginLeft: 240 }} className="min-h-screen bg-[#050A14] p-8">
+      <main className="min-h-screen bg-[#050A14] p-4 sm:p-8 lg:ml-60">
         {children}
       </main>
     </>

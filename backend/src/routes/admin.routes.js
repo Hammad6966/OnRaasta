@@ -7,9 +7,13 @@ const { authLimiter } = require('../middleware/rate-limit.middleware');
 const User     = require('../models/User');
 const Mechanic = require('../models/Mechanic');
 const Job      = require('../models/Job');
+const SosAlert = require('../models/SosAlert');
+const Dispute = require('../models/Dispute');
 const { verifyToken, verifyRole } = require('../middleware/auth.middleware');
+const adminJobs = require('../services/admin-jobs.service');
 
 const router = express.Router();
+router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
 // ── Auth guard shorthand ──────────────────────────────────────────────────────
 const adminOnly = [verifyToken, verifyRole('admin')];
@@ -55,10 +59,19 @@ router.post('/login', authLimiter, v.adminLogin, async (req, res) => {
 
 // ── GET /api/admin/stats ─────────────────────────────────────── (admin only) ─────
 router.use(...adminOnly);
+router.use('/disputes', require('./disputes.routes').admin);
 const documents = require('../services/documents.service');
 router.get('/verification/:mechanicId/documents', v.mechanicId, documents.get);
 router.post('/verification/:mechanicId/documents/review', v.mechanicId, documents.review);
 router.get('/documents/:id', v.id, require('../services/media.service').privateFile);
+router.get('/jobs', adminJobs.list);
+const jobPhotos = require('../services/job-photo.service');
+router.get('/jobs/:id/photos', v.id, jobPhotos.privateResponse, jobPhotos.list);
+router.get('/jobs/:id/photos/:photoId', v.id, jobPhotos.checkPhoto, jobPhotos.privateResponse, jobPhotos.read);
+router.get('/jobs/:id/receipt', v.id, require('../services/job-receipt.service').download);
+router.patch('/jobs/:id/review-flag', v.id, require('../services/review.service').flag);
+router.get('/jobs/:id', v.id, adminJobs.detail);
+router.get('/activity', require('../services/admin-activity.service').getActivity);
 
 router.get('/stats', async (req, res) => {
   try {
@@ -72,13 +85,28 @@ router.get('/stats', async (req, res) => {
       bookedTotals,
       newUsersToday,
       statusCounts,
+      registeredMechanics,
+      pendingDocuments,
+      activeSos,
+      activeDisputes,
+      eligibleOnline,
+      ratings,
     ] = await Promise.all([
       User.countDocuments({ role: 'user' }),
       require('../services/admin.service').applicationCounts(),
-      Job.countDocuments({ status: { $in: ['accepted', 'en_route', 'arrived', 'in_progress'] } }),
+      Job.countDocuments({ status: { $in: adminJobs.active } }),
       require('../services/history.service').summary({}),
       User.countDocuments({ role: 'user', createdAt: { $gte: todayStart } }),
       Promise.all(v.states.map(status => Job.countDocuments({ status }))),
+      User.countDocuments({ role: 'mechanic' }),
+      Mechanic.countDocuments({ 'verification.status': 'submitted' }),
+      SosAlert.countDocuments({ status: 'active' }),
+      Dispute.countDocuments({ status: { $in: ['open', 'under_review'] } }),
+      require('../services/presence.service').eligibleEntries(),
+      Job.aggregate([
+        { $match: { status: 'completed', 'review.stars': { $in: [1, 2, 3, 4, 5] } } },
+        { $group: { _id: null, count: { $sum: 1 }, average: { $avg: '$review.stars' } } },
+      ]),
     ]);
 
     // Legacy numeric display adapter; exact accounting remains integer paisa.
@@ -93,6 +121,12 @@ router.get('/stats', async (req, res) => {
         approvedMechanics: totalMechanics.eligibleApproved,
         activeJobs,
         pendingVerifications: totalMechanics.pending,
+        registeredMechanics,
+        pendingDocuments,
+        activeSos,
+        activeDisputes,
+        onlineMechanics: eligibleOnline.filter(({ entry }) => require('../services/presence.service').current(entry)).length,
+        reviews: { count: ratings[0]?.count ?? 0, average: ratings[0]?.average ?? null },
         totalRevenue,
         revenueBasis: 'booked_not_paid',
         bookedTotals,
@@ -133,10 +167,15 @@ router.get('/jobs-chart', async (req, res) => {
 // ── GET /api/admin/faults-chart ───────────────────────────────────────────────
 router.get('/faults-chart', async (req, res) => {
   try {
+    const known = require('../utils/fault-classes').filter(fault => fault !== 'unknown');
     const agg = await Job.aggregate([
-      { $match: { 'aiDiagnosis.fault_class': { $exists: true, $ne: null } } },
-      { $group: { _id: '$aiDiagnosis.fault_class', value: { $sum: 1 } } },
-      { $sort: { value: -1 } },
+      { $project: { fault: { $ifNull: ['$faultClass', { $cond: [
+        { $and: [{ $gte: ['$aiDiagnosis.confidence', 0.65] }, { $lte: ['$aiDiagnosis.confidence', 1] }] },
+        '$aiDiagnosis.fault_class', null,
+      ] }] } } },
+      { $match: { fault: { $in: known } } },
+      { $group: { _id: '$fault', value: { $sum: 1 } } },
+      { $sort: { value: -1, _id: 1 } },
       { $limit: 6 },
     ]);
 
@@ -155,13 +194,10 @@ router.get('/faults-chart', async (req, res) => {
 router.get('/recent-jobs', async (req, res) => {
   try {
     const jobs = await Job.find()
-      .sort({ createdAt: -1 })
+      .select('userId status faultClass aiDiagnosis.fault_class accounting acceptedBidId mechanicId createdAt')
+      .sort({ createdAt: -1, _id: -1 })
       .limit(10)
-      .populate('userId', 'name phone')
-      .populate({
-        path: 'mechanicId',
-        populate: { path: 'userId', select: 'name' },
-      })
+      .populate('userId', 'name')
       .lean();
 
     const data = jobs.map((j) => ({
@@ -169,7 +205,7 @@ router.get('/recent-jobs', async (req, res) => {
       _id:      j._id,
       user:     j.userId?.name ?? 'Unknown',
       status:   j.status,
-      fault:    j.aiDiagnosis?.fault_class?.replace(/_/g, ' ') ?? '—',
+      fault:    (j.faultClass ?? j.aiDiagnosis?.fault_class)?.replace(/_/g, ' ') ?? '—',
       amount:   require('../services/accounting.service').accounted(j) ? j.accounting.totalMinor / 100 : null,
       createdAt: j.createdAt,
     }));

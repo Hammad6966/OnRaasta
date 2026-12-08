@@ -23,6 +23,8 @@ class BidModel {
         key: finiteNumber(mechanic[key] ?? json[key]),
       'skills': mechanic['skills'] ?? json['skills'],
       'shopAddress': textValue(mechanic['shopAddress'] ?? json['shopAddress']),
+      'cnicStatus': textValue(mechanic['cnicStatus'] ?? json['cnicStatus']),
+      'estimatedBookingAt': textValue(json['estimatedBookingAt']),
       'isApproved': mechanic['isApproved'] ?? json['isApproved'],
       'status': textValue(json['status']),
       'updatedAt': textValue(json['updatedAt']),
@@ -77,6 +79,17 @@ class BidModel {
   bool get isNew => _data['isNew'] == true;
   String get priceLabel => money(totalCost);
   String get etaLabel => eta == null ? 'ETA unavailable' : 'ETA $eta min';
+  DateTime? get estimatedBookingAt =>
+      DateTime.tryParse(textValue(_data['estimatedBookingAt']) ?? '')
+          ?.toLocal();
+  bool get cnicVerified => _data['cnicStatus'] == 'verified';
+  String get cnicStatusLabel => switch (_data['cnicStatus']) {
+        'verified' => 'Verified',
+        'pending' => 'Pending document review',
+        'rejected' => 'Not verified (document review rejected)',
+        'not_verified' => 'No current verified CNIC',
+        _ => 'Unavailable',
+      };
   String get ratingLabel => rating?.toStringAsFixed(1) ?? 'Unrated';
   bool get hasValidPrice {
     if (labourCost == null ||
@@ -130,3 +143,9 @@ double? finiteNumber(Object? value) =>
 String money(num? value) => value == null
     ? 'Price unavailable'
     : 'PKR ${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2)}';
+
+String localBookingTime(DateTime value) {
+  final date = value.toLocal();
+  String pad(int n) => n.toString().padLeft(2, '0');
+  return '${date.year}-${pad(date.month)}-${pad(date.day)} ${pad(date.hour)}:${pad(date.minute)}';
+}

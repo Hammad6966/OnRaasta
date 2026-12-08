@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import secrets
 import tempfile
 import threading
 import unittest
@@ -27,6 +28,13 @@ LOW_SCORE_URDU = "گاڑی چل جاتی ہے مگر ہیڈ لائٹس اور ڈ
 
 
 class DiagnosisRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        key = secrets.token_hex(32)
+        env = patch.dict(os.environ, {"INTERNAL_API_KEY": key})
+        env.start()
+        self.addCleanup(env.stop)
+        self.headers = {"X-Internal-API-Key": key}
+
     def test_labels_and_sds_boundary(self):
         cost_ranges = json.loads((DEFAULT_DIR.parent / "data" / "cost_ranges.json").read_text())
         self.assertEqual(tuple(cost_ranges), LABELS)
@@ -43,7 +51,7 @@ class DiagnosisRuntimeTests(unittest.TestCase):
     def test_bad_requests_and_missing_model(self):
         with tempfile.TemporaryDirectory() as missing, patch.dict(os.environ, {
             "ONRAASTA_DIAGNOSIS_MODEL_DIR": missing, "ONRAASTA_DIAGNOSIS_VARIANT": "int8",
-        }), self.assertLogs("diagnosis_model", level="ERROR"), TestClient(app) as client:
+        }), self.assertLogs("diagnosis_model", level="ERROR"), TestClient(app, headers=self.headers) as client:
             self.assertEqual(client.get("/health").json(), {"status": "ok"})
             self.assertEqual(client.get("/ready").status_code, 503)
             self.assertEqual(client.post("/diagnose/text", json={"text": "Battery dead"}).status_code, 503)
@@ -60,7 +68,7 @@ class DiagnosisRuntimeTests(unittest.TestCase):
         error = AsyncMock(side_effect=RuntimeError("sensitive details"))
         with patch.object(DiagnosisRuntime, "load", new_callable=AsyncMock), \
                 patch.object(DiagnosisRuntime, "predict", error), \
-                self.assertLogs("routers.diagnose", level="ERROR") as logs, TestClient(app) as client:
+                self.assertLogs("routers.diagnose", level="ERROR") as logs, TestClient(app, headers=self.headers) as client:
             result = client.post("/diagnose/text", json={"text": "Check engine"})
             self.assertEqual(result.status_code, 503)
             self.assertEqual(result.json(), {"detail": "Text diagnosis inference failed"})
@@ -114,8 +122,9 @@ class DiagnosisRuntimeTests(unittest.TestCase):
             with self.subTest(variant=variant), patch.dict(os.environ, {
                 "ONRAASTA_DIAGNOSIS_VARIANT": variant, "ONRAASTA_DIAGNOSIS_THREADS": "1",
                 "ONRAASTA_DIAGNOSIS_CONCURRENCY": "1",
-            }), TestClient(app) as client:
-                self.assertEqual(client.get("/ready").json(), {"status": "ready", "variant": variant})
+            }), TestClient(app, headers=self.headers) as client:
+                self.assertEqual(client.get("/ready").json(), {"status": "ready"})
+                self.assertEqual(app.state.diagnosis.variant, variant)
                 loaded = app.state.diagnosis.classifier
                 self.assertEqual(loaded.session.get_providers(), ["CPUExecutionProvider"])
                 self.assertEqual(len(loaded.tokenizer.encode("engine " * 500).ids), 128)
@@ -134,8 +143,8 @@ class DiagnosisRuntimeTests(unittest.TestCase):
                         else:
                             unknown_count += 1
                         costs = app.state.cost_ranges[result["fault_class"]]
-                        self.assertEqual(result["cost_range"], {key: costs[key] for key in ("min_pkr", "max_pkr")})
-                        self.assertEqual(result["skill_required"], costs["skill_required"])
+                        self.assertEqual(result["cost_range"], costs.model_dump(exclude={"skill_required"}))
+                        self.assertEqual(result["skill_required"], costs.skill_required)
                         confidences.add(result["confidence"])
                 self.assertIs(loaded, app.state.diagnosis.classifier)
                 self.assertGreater(len(confidences), 1)

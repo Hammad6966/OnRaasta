@@ -29,6 +29,7 @@ class _SubmitBidScreenState extends State<SubmitBidScreen> {
   final _etaController = TextEditingController();
 
   bool _isSubmitting = false;
+  DateTime? _bookingEstimate;
 
   late final OpportunityController _opportunity;
   @override
@@ -87,6 +88,12 @@ class _SubmitBidScreenState extends State<SubmitBidScreen> {
     try {
       await _opportunity.refresh();
       if (!mounted || !_opportunity.canBid) return;
+      final booking = _bookingEstimate;
+      if (booking != null && !booking.isAfter(DateTime.now())) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Choose a future estimated booking time.')));
+        return;
+      }
       final jobId = _opportunity.jobId;
       final response = await ApiService.instance.dio.post('/bids', data: {
         'jobId': jobId,
@@ -94,6 +101,8 @@ class _SubmitBidScreenState extends State<SubmitBidScreen> {
         'partsCost': _parts,
         'totalCost': _total,
         'eta': int.parse(_etaController.text),
+        if (booking != null)
+          'estimatedBookingAt': booking.toUtc().toIso8601String(),
       });
       final envelope = objectMap(response.data);
       final bid = BidModel.fromJson(envelope['bid']);
@@ -146,6 +155,29 @@ class _SubmitBidScreenState extends State<SubmitBidScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<void> _selectBookingEstimate() async {
+    final now = DateTime.now();
+    final current = _bookingEstimate;
+    final base = current != null && current.isAfter(now) ? current : now;
+    final date = await showDatePicker(
+        context: context,
+        initialDate: base,
+        firstDate: now,
+        lastDate: DateTime(9999, 12, 31));
+    if (!mounted || date == null) return;
+    final time = await showTimePicker(
+        context: context, initialTime: TimeOfDay.fromDateTime(base));
+    if (!mounted || time == null) return;
+    final estimate =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (!estimate.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Choose a future estimated booking time.')));
+      return;
+    }
+    setState(() => _bookingEstimate = estimate);
   }
 
   @override
@@ -302,14 +334,43 @@ class _SubmitBidScreenState extends State<SubmitBidScreen> {
                         keyboardType: TextInputType.number,
                         prefixIcon: const Icon(Icons.timer_rounded,
                             color: AppColors.darkTextSecondary, size: 18),
+                        onChanged: (_) => setState(() {}),
                         validator: (v) {
                           final n = int.tryParse(v ?? '');
-                          if (n == null || n < 1) {
-                            return 'Enter a valid ETA in minutes';
+                          if (n == null || n < 1 || n > 1440) {
+                            return 'Enter an ETA from 1 to 1,440 minutes';
                           }
                           return null;
                         },
                       ),
+                      Slider(
+                        value: (int.tryParse(_etaController.text) ?? 1)
+                            .clamp(1, 1440)
+                            .toDouble(),
+                        min: 1,
+                        max: 1440,
+                        divisions: 1439,
+                        semanticFormatterCallback: (value) =>
+                            '${value.round()} minutes',
+                        onChanged: _isSubmitting
+                            ? null
+                            : (value) => setState(
+                                () => _etaController.text = '${value.round()}'),
+                      ),
+                      TextButton.icon(
+                        onPressed:
+                            _isSubmitting ? null : _selectBookingEstimate,
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text(_bookingEstimate == null
+                            ? 'Select estimated booking time (ETB)'
+                            : 'Estimated booking time: ${localBookingTime(_bookingEstimate!)}'),
+                      ),
+                      if (_bookingEstimate != null)
+                        TextButton(
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => setState(() => _bookingEstimate = null),
+                            child: const Text('Clear booking estimate')),
 
                       const SizedBox(height: 24),
 

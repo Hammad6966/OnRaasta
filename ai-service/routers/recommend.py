@@ -4,8 +4,8 @@ import math
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Annotated
-from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 router = APIRouter(prefix="/recommend", tags=["recommend"])
 POLICY = json.loads((Path(__file__).parent.parent / "data" / "recommendation_policy.json").read_text())
@@ -67,6 +67,25 @@ class Components(StrictModel):
     ratingScore: Unit
     priceScore: Unit
 
+
+class ScoringPolicy(StrictModel):
+    weights: Components
+    distanceScaleKm: Annotated[float, Field(ge=1, le=100)]
+    priceScaleMinor: Annotated[int, Field(ge=50000, le=20_000_000_000)]
+
+    @model_validator(mode="after")
+    def normalized(self):
+        if sum(Decimal(str(weight)) for weight in self.weights.model_dump().values()) != 1:
+            raise ValueError("Recommendation weights must sum to one")
+        return self
+
+
+SCORING = ScoringPolicy(
+    weights=Components(**{key: float(value) for key, value in POLICY["weights"].items()}),
+    distanceScaleKm=float(POLICY["distanceScaleKm"]), priceScaleMinor=POLICY["priceScaleMinor"],
+)
+WEIGHTS = {key: Decimal(str(value)) for key, value in SCORING.weights.model_dump().items()}
+
 class RankedCandidate(StrictModel):
     bidId: Id
     mechanicId: Id
@@ -80,6 +99,7 @@ class RankedCandidate(StrictModel):
 class RecommendResponse(StrictModel):
     policyVersion: str
     mechanics: list[RankedCandidate]
+    scoringPolicy: ScoringPolicy
 
 
 def _haversine(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
@@ -105,17 +125,31 @@ def rank(body: RecommendRequest) -> RecommendResponse:
         matches = sorted({s for s in candidate.skills if _skill(s) in required})
         skill = Decimal(1) if matches else Decimal("0.5") if required and any(_skill(s) == "general mechanic" for s in candidate.skills) else Decimal(0)
         parts = {"skillMatch": skill,
-                 "distanceScore": max(Decimal(0), Decimal(1) - Decimal(str(distance)) / Decimal(POLICY["distanceScaleKm"])),
+                 "distanceScore": max(Decimal(0), Decimal(1) - Decimal(str(distance)) / Decimal(str(SCORING.distanceScaleKm))),
                  "ratingScore": Decimal(str(candidate.rating)) / 5 if candidate.rating is not None else Decimal(0),
-                 "priceScore": max(Decimal(0), Decimal(1) - Decimal(candidate.totalMinor) / Decimal(POLICY["priceScaleMinor"]))}
-        score = sum(Decimal(POLICY["weights"][k]) * value for k, value in parts.items()).quantize(Decimal("0.000000000001"), rounding=ROUND_HALF_UP)
+                 "priceScore": max(Decimal(0), Decimal(1) - Decimal(candidate.totalMinor) / Decimal(SCORING.priceScaleMinor))}
+        score = sum(WEIGHTS[key] * value for key, value in parts.items()).quantize(Decimal("0.000000000001"), rounding=ROUND_HALF_UP)
         scored.append(RankedCandidate(bidId=candidate.bidId, mechanicId=candidate.mechanicId, totalMinor=candidate.totalMinor,
             score=float(score), components=Components(**{k: float(v) for k, v in parts.items()}),
             distanceKm=distance, ratingMissing=candidate.rating is None, matchedSkills=matches))
     scored.sort(key=lambda c: (-Decimal(str(c.score)), c.bidId, c.mechanicId))
-    return RecommendResponse(policyVersion=POLICY["version"], mechanics=scored)
+    return RecommendResponse(policyVersion=POLICY["version"], mechanics=scored, scoringPolicy=SCORING)
 
 
-@router.post("", response_model=RecommendResponse)
-async def recommend(body: RecommendRequest) -> RecommendResponse:
+@router.post("", response_model=RecommendResponse, openapi_extra={
+    "requestBody": {"required": True, "content": {
+        "application/json": {"schema": RecommendRequest.model_json_schema()},
+    }},
+})
+async def recommend(request: Request) -> RecommendResponse:
+    # Auth is resolved before reading the body. Bound even streamed requests.
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 262144:
+            raise HTTPException(413, "Recommendation request body is too large")
+        payload.extend(chunk)
+    try:
+        body = RecommendRequest.model_validate_json(payload)
+    except ValidationError:
+        raise HTTPException(422, "Invalid recommendation request") from None
     return rank(body)

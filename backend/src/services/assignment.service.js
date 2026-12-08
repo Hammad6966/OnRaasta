@@ -2,9 +2,12 @@ const Job = require('../models/Job');
 const Bid = require('../models/Bid');
 const Mechanic = require('../models/Mechanic');
 const User = require('../models/User');
+const Vehicle = require('../models/Vehicle');
+const { cnicStatus } = require('../utils/profile-policy');
 const { approvedMechanic, canViewJob, sameId } = require('./access.service');
 const fail = require('../utils/http-error');
-const activeStatuses = ['accepted', 'en_route', 'arrived', 'in_progress'];
+const deadlines = require('./job-deadlines.service');
+const activeStatuses = ['accepted', 'en_route', 'arrived', 'in_progress', 'disputed'];
 const pick = (value, fields) => Object.fromEntries(fields.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]));
 
 // Explicit projections: never serialize complete User/Mechanic documents.
@@ -21,20 +24,21 @@ async function assignmentFor(job, actor) {
   const mechanicUser = await User.findById(mechanic.userId).select('name phone');
   const driver = await User.findById(job.userId).select('name phone');
   const publicMechanic = { ...pick(mechanic, ['skills', 'serviceRadius', 'shopAddress', 'isApproved', 'rating', 'reviewCount', 'totalJobs']),
+    cnicStatus: cnicStatus(mechanic),
     totalJobs: await Job.countDocuments({ mechanicId: mechanic._id, status: 'completed' }), _id: String(mechanic._id), userId: mechanicUser
       ? { _id: String(mechanic.userId), ...pick(mechanicUser, ['name', 'phone']) } : String(mechanic.userId) };
-  const savedJob = { ...pick(job, ['status', 'location', 'description', 'faultClass', 'aiDiagnosis', 'photos', 'vehicleId',
-    'finalCost', 'agreedPricing', 'accounting', 'review', 'createdAt', 'updatedAt', 'statusVersion', 'statusChangedAt',
-    'enRouteAt', 'arrivedAt', 'startedAt', 'completedAt', 'cancelledAt']), _id: String(job._id), userId: String(job.userId),
+  const savedJob = { ...pick(job, ['status', 'location', 'description', 'faultClass', 'aiDiagnosis', 'vehicleId',
+    'finalCost', 'agreedPricing', 'accounting', 'review', 'createdAt', 'updatedAt', 'statusVersion', 'statusChangedAt', 'disputeId',
+    'enRouteAt', 'arrivedAt', 'arrivalVerification', 'startedAt', 'completedAt', 'cancelledAt']), _id: String(job._id), userId: String(job.userId),
     mechanicId: String(job.mechanicId), acceptedBidId: String(job.acceptedBidId) };
   const accounting = require('./accounting.service');
   const price = accounting.accounted(job) ? job.accounting : job.agreedPricing;
   const frozen = accounting.valid(price, job.acceptedBidId) ? { labourCost: price.labourMinor / 100, partsCost: price.partsMinor / 100, totalCost: price.totalMinor / 100 } : {};
-  const savedBid = { ...pick(bid, ['labourCost', 'partsCost', 'totalCost', 'eta', 'status', 'createdAt', 'updatedAt']),
+  const savedBid = { ...pick(bid, ['labourCost', 'partsCost', 'totalCost', 'eta', 'estimatedBookingAt', 'status', 'createdAt', 'updatedAt']),
     ...frozen, _id: String(bid._id), jobId: String(job._id), mechanicId: publicMechanic };
   return { jobId: savedJob._id, acceptedBidId: savedBid._id, mechanicId: String(mechanic._id),
     mechanicUserId: String(mechanic.userId), userId: String(job.userId), status: job.status,
-    ...pick(bid, ['labourCost', 'partsCost', 'totalCost', 'eta']), ...frozen,
+    ...pick(bid, ['labourCost', 'partsCost', 'totalCost', 'eta', 'estimatedBookingAt']), ...frozen,
     job: savedJob, bid: savedBid, driver: { _id: String(job.userId), ...pick(driver, ['name', 'phone']) } };
 }
 async function getAssignment(req, res, next) {
@@ -65,11 +69,11 @@ async function listAssignments(req, res, next) {
 }
 async function opportunity(req, res, next) {
   try {
-    await approvedMechanic(req.user);
-    const job = await Job.findById(req.params.id);
+    const mechanic = await approvedMechanic(req.user);
+    const job = await Job.findById(req.params.id).select('+dismissedMechanics');
     if (!job) throw fail(404, 'Job not found');
     // Only availability is public to bidders; no assigned customer data.
-    const isOpen = ['pending', 'bidding'].includes(job.status) && !job.acceptedBidId;
+    const isOpen = deadlines.open(job) && !deadlines.dismissed(job, mechanic._id);
     const data = { jobId: String(job._id), isOpen };
     if (req.query.details === 'true' && isOpen) {
       const presence = require('./presence.service');
@@ -77,8 +81,8 @@ async function opportunity(req, res, next) {
       const match = nearby.find(({ entry, user }) => sameId(user.id, req.user.id) && presence.current(entry));
       if (!match) throw fail(403, 'Go online within your service radius to view this request');
       // Recheck after the presence queries before returning open-request details.
-      const fresh = await Job.findById(job._id);
-      if (!fresh || !['pending', 'bidding'].includes(fresh.status) || fresh.acceptedBidId) {
+      const fresh = await Job.findById(job._id).select('+dismissedMechanics');
+      if (!deadlines.open(fresh) || deadlines.dismissed(fresh, mechanic._id)) {
         data.isOpen = false;
       } else {
         const { entry } = match;
@@ -86,7 +90,16 @@ async function opportunity(req, res, next) {
         if (!presence.current(entry) || !presence.isOnline(entry.mechanicId) || distance > entry.serviceRadius) {
           throw fail(403, 'Go online within your service radius to view this request');
         }
-        data.request = require('../socket/socket').jobPayload(fresh, distance);
+        const vehicle = fresh.vehicleId
+          ? await Vehicle.findOne({ _id: fresh.vehicleId, userId: fresh.userId }).select('make model year') : null;
+        if (!presence.current(entry) || !presence.isOnline(entry.mechanicId)) throw fail(403, 'Go online to view this request');
+        const current = await Job.findById(job._id).select('+dismissedMechanics');
+        if (!deadlines.open(current) || deadlines.dismissed(current, mechanic._id)) {
+          data.isOpen = false;
+        } else {
+          data.request = require('../socket/socket').jobPayload(current, distance);
+          if (vehicle && sameId(current.vehicleId, vehicle._id)) data.request.vehicle = pick(vehicle, ['make', 'model', 'year']);
+        }
       }
     }
     res.json({ success: true, data });

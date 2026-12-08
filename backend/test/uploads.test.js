@@ -101,7 +101,7 @@ test('avatar upload persists on the authenticated account and never accepts PDFs
   assert.equal((await req('/users/photo', ids.driver, pdf, 'POST')).status, 400);
 });
 test('oversized multipart files are rejected before persistence', async () => {
-  assert.equal((await upload('cnic_front', 0, ids.unapprovedUser, Buffer.alloc(8 * 1024 * 1024 + 1))).status, 413);
+  assert.equal((await upload('cnic_front', 0, ids.unapprovedUser, Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
   assert.equal(saved.size, 0);
 });
 test('concurrent document reviewers produce one persisted decision', async () => {

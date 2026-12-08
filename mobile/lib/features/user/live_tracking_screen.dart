@@ -118,13 +118,15 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
       if (!_progressScheduled &&
           _assignment.verified &&
           !_assignment.accessDenied &&
-          ['in_progress', 'completed'].contains(_booking.job['status'])) {
+          ['in_progress', 'disputed', 'completed']
+              .contains(_booking.job['status'])) {
         _progressScheduled = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           if (_assignment.verified &&
               !_assignment.accessDenied &&
-              ['in_progress', 'completed'].contains(_booking.job['status']) &&
+              ['in_progress', 'disputed', 'completed']
+                  .contains(_booking.job['status']) &&
               (ModalRoute.of(context)?.isCurrent ?? false)) {
             context.pushReplacement('/job-in-progress', extra: _booking);
           } else {

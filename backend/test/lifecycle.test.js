@@ -72,10 +72,17 @@ function assigned(status='accepted') {
 const change=(status,id=ids.mechanicUser,extra={})=>request(`/jobs/${ids.job}/status`,id,'PATCH',{status,...extra});
 const statusEvents=c=>c.events.filter(e=>e[0]==='job:status_changed').map(e=>e[1]);
 const flush=(c,id)=>c.emit('join_room',{room:`user_${id}`});
+function confirmGps() {
+  const j = f.data().Job[0], now = new Date();
+  j.latestMechanicLocation = { mechanicId: j.mechanicId, acceptedBidId: j.acceptedBidId,
+    lat: j.location.lat, lng: j.location.lng, accuracy: 5, observedAt: now, receivedAt: now,
+    expiresAt: new Date(+now + 600000) };
+}
 
 test('each required repair stage persists exactly one version and its milestone without financial mutations',async()=>{
   assigned();let version=0;
   for(const [status,key] of [['en_route','enRouteAt'],['arrived','arrivedAt'],['in_progress','startedAt'],['completed','completedAt']]){
+    if (status === 'arrived') confirmGps();
     const r=await change(status);assert.equal(r.status,200);assert.equal(r.body.job.status,status);assert.equal(r.body.job.statusVersion,++version);
     assert.ok(Date.parse(r.body.job[key]));assert.equal(r.body.job[key],r.body.job.statusChangedAt);
     const read=await request(`/jobs/${ids.job}/assignment`,ids.driver);assert.equal(read.body.data.job.status,status);assert.equal(read.body.data.job.statusVersion,version);
@@ -104,6 +111,7 @@ test('stale expected status/version cannot advance even if target would now be l
   assigned();assert.equal((await change('en_route',ids.mechanicUser,{expectedStatus:'accepted',expectedVersion:0})).status,200);
   assert.equal((await change('arrived',ids.mechanicUser,{expectedStatus:'accepted',expectedVersion:0})).status,409);
   assert.equal((await change('arrived',ids.mechanicUser,{expectedStatus:'en_route',expectedVersion:0})).status,409);
+  confirmGps();
   assert.equal((await change('arrived',ids.mechanicUser,{expectedStatus:'en_route',expectedVersion:1})).status,200);
 });
 test('legacy Jobs without statusVersion transition safely without migration',async()=>{
@@ -119,12 +127,27 @@ test('simultaneous completion requests have one persisted winner',async()=>{
   assigned('in_progress');const results=await Promise.all([change('completed'),change('completed')]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);assert.equal(f.data().Job[0].statusVersion,1);
 });
 test('competing driver cancellation/mechanic progression from one snapshot cannot overwrite each other',async()=>{
-  assigned('en_route');const results=await Promise.all([change('arrived',ids.mechanicUser,{expectedStatus:'en_route',expectedVersion:0}),change('cancelled',ids.driver,{expectedStatus:'en_route',expectedVersion:0})]);
+  assigned('en_route');confirmGps();const results=await Promise.all([change('arrived',ids.mechanicUser,{expectedStatus:'en_route',expectedVersion:0}),change('cancelled',ids.driver,{expectedStatus:'en_route',expectedVersion:0})]);
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);assert.equal(f.data().Job[0].statusVersion,1);
 });
 test('owner pre-arrival and admin nonterminal cancellation permissions are preserved',async()=>{
   assigned('en_route');assert.equal((await change('cancelled',ids.driver)).status,200);assert.ok(f.data().Job[0].cancelledAt);
-  f.data().Job[0].status='arrived';assert.equal((await change('cancelled',ids.driver)).status,409);assert.equal((await change('cancelled',ids.admin)).status,200);
+  f.data().Job[0].status='arrived';assert.equal((await change('cancelled',ids.driver)).status,409);
+  assert.equal((await change('cancelled',ids.admin)).status,400);
+  assert.equal((await change('cancelled',ids.admin,{reason:'Controlled cancellation for a safety concern'})).status,200);
+  const log = f.data().AdminLog[0];
+  assert.equal(log.action, 'job_cancelled'); assert.equal(log.adminId, ids.admin);
+  assert.equal(log.previous.jobStatus, 'arrived');
+  const detail = await request(`/admin/jobs/${ids.job}`,ids.admin);
+  assert.equal(detail.body.data.cancellation.reason, 'Controlled cancellation for a safety concern');
+});
+test('administrative cancellation rolls back when its audit record cannot be saved', async () => {
+  assigned('in_progress');
+  f.models.AdminLog.create.mock.mockImplementationOnce(async () => { throw new Error('Audit unavailable'); });
+  const result = await change('cancelled', ids.admin, { reason: 'Controlled cancellation for a safety concern' });
+  assert.equal(result.status, 500);
+  assert.equal(f.data().Job[0].status, 'in_progress');
+  assert.equal(f.data().AdminLog.length, 0);
 });
 for(const state of ['completed','cancelled'])test(`terminal ${state} cannot reopen or be completed again`,async()=>{
   assigned(state);for(const target of ['en_route','arrived','in_progress','completed'])assert.equal((await change(target)).status,409);

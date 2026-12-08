@@ -67,6 +67,7 @@ class AssignmentInboxController extends ChangeNotifier {
           'en_route',
           'arrived',
           'in_progress',
+          'disputed',
           'completed',
           'cancelled'
         ].contains(data['status'])) {
@@ -265,6 +266,7 @@ class AssignmentDetailController extends ChangeNotifier {
           'en_route',
           'arrived',
           'in_progress',
+          'disputed',
           'completed',
           'cancelled'
         ].contains(data['status'])) {

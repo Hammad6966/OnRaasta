@@ -15,6 +15,7 @@ import 'features/auth/role_selection_screen.dart';
 import 'features/auth/signup_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
+import 'models/registration_challenge.dart';
 import 'core/theme/app_colors.dart';
 import 'features/user/user_home_screen.dart';
 import 'features/user/safety_screen.dart';
@@ -22,7 +23,10 @@ import 'features/user/report_breakdown_screen.dart';
 import 'features/user/bidding_routes.dart';
 import 'features/mechanic/mechanic_home_screen.dart' show MechanicHomeWrapper;
 import 'features/user/user_profile_screen.dart';
+import 'features/user/obd_panel_screen.dart';
 import 'features/user/job_history_screen.dart';
+import 'features/shared/job_dispute_screen.dart';
+import 'features/shared/job_files_screen.dart';
 import 'features/mechanic/mechanic_profile_edit.dart';
 import 'features/mechanic/mechanic_earnings_screen.dart';
 import 'features/mechanic/document_upload_screen.dart';
@@ -115,11 +119,15 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/otp',
+      redirect: (_, state) => state.extra is Map &&
+              (state.extra as Map)['challenge'] is RegistrationChallenge
+          ? null
+          : '/login',
       builder: (_, state) {
         final extra = state.extra as Map<String, dynamic>? ?? {};
         return OtpScreen(
           phone: extra['phone'] as String? ?? '',
-          role: extra['role'] as String? ?? 'user',
+          challenge: extra['challenge'] as RegistrationChallenge,
         );
       },
     ),
@@ -172,6 +180,12 @@ final _router = GoRouter(
       builder: (_, __) => const UserProfileScreen(),
     ),
     GoRoute(
+      path: '/obd-diagnostics',
+      redirect: (_, __) =>
+          AuthService.instance.role == 'mechanic' ? '/mechanic-home' : null,
+      builder: (_, __) => const ObdPanelScreen(),
+    ),
+    GoRoute(
       path: '/mechanic-home',
       builder: (_, __) => const MechanicHomeWrapper(),
     ),
@@ -202,6 +216,20 @@ final _router = GoRouter(
       builder: (_, state) {
         return rateReviewPage(state.extra);
       },
+    ),
+    GoRoute(
+      path: '/jobs/:id/files',
+      builder: (_, state) => JobFilesScreen(
+        key: ValueKey(state.pathParameters['id']),
+        jobId: state.pathParameters['id']!,
+      ),
+    ),
+    GoRoute(
+      path: '/jobs/:id/dispute',
+      builder: (_, state) => JobDisputeScreen(
+        key: ValueKey(state.pathParameters['id']),
+        jobId: state.pathParameters['id']!,
+      ),
     ),
     GoRoute(
       path: '/job-history',

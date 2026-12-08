@@ -115,6 +115,18 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
     if (mounted) setState(() {});
   }
 
+  Future<void> _declineRequest(String jobId) async {
+    try {
+      await MechanicService.instance.declineRequest(jobId);
+      if (mounted) _presence.invalidateOpportunity(jobId);
+    } on SocketFailure catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+        if (error.status == 409) _presence.refreshRequests();
+      }
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -450,7 +462,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
                       itemCount: _jobs.length,
                       itemBuilder: (_, i) => _JobCard(
                         job: _jobs[i],
-                        onDecline: () => _presence.decline(_jobs[i].jobId),
+                        onDecline: () => _declineRequest(_jobs[i].jobId),
                         onView: () => context.push(
                           '/new-request-detail',
                           extra: _jobs[i].toJson(),

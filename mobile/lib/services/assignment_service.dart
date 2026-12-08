@@ -14,9 +14,9 @@ class AssignmentService {
   final Dio? client;
   AssignmentService({this.client});
   Dio get _dio => client ?? ApiService.instance.dio;
-  Future<Object?> _get(String path) async {
+  Future<Object?> _get(String path, {Map<String, dynamic>? query}) async {
     try {
-      final response = await _dio.get(path);
+      final response = await _dio.get(path, queryParameters: query);
       final data = objectMap(response.data);
       if (data['success'] != true) {
         throw const AssignmentFailure(
@@ -54,15 +54,21 @@ class AssignmentService {
   }
 
   Future<bool> isOpen(String jobId) async {
+    return (await opportunity(jobId))['isOpen'] as bool;
+  }
+
+  Future<Map<String, dynamic>> opportunity(String jobId,
+      {bool details = false}) async {
     if (textValue(jobId) == null) {
       throw const AssignmentFailure('Saved job ID is missing.');
     }
-    final data = objectMap(await _get('/jobs/$jobId/opportunity'));
+    final data = objectMap(await _get('/jobs/$jobId/opportunity',
+        query: details ? {'details': 'true'} : null));
     if (objectId(data['jobId']) != jobId || data['isOpen'] is! bool) {
       throw const AssignmentFailure(
           'Job availability could not be confirmed. Please retry.');
     }
-    return data['isOpen'] as bool;
+    return data;
   }
 
   Future<List<AcceptedBooking>> active() async {

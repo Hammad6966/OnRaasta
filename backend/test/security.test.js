@@ -31,6 +31,28 @@ async function request(method, path, id, body, overrideToken) {
 const jobBody = () => ({ description: 'Battery failed', location: { lat: 31, lng: 74 },
   aiDiagnosis: { fault_class: 'dead_battery', confidence: 0.85, cost_min: 800, cost_max: 3000, skill_required: 'Auto Electrician' } });
 const bidBody = () => ({ jobId: ids.job, labourCost: 500, partsCost: 200, totalCost: 700, eta: 10 });
+test('ETB persists a valid future offer estimate separately from ETA and rejects malformed input', async () => {
+  for (const estimatedBookingAt of ['2038-02-31T12:00:00Z', '2090-01-01', '2000-01-01T12:00:00Z', 42]) {
+    assert.equal((await request('POST', '/bids', ids.mechanicUser, { ...bidBody(), estimatedBookingAt })).status, 400);
+  }
+  const estimatedBookingAt = new Date(Date.now() + 3600000).toISOString();
+  const created = await request('POST', '/bids', ids.mechanicUser, { ...bidBody(), estimatedBookingAt });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.bid.estimatedBookingAt, estimatedBookingAt);
+  assert.equal(created.body.bid.eta, 10);
+  const result = await request('GET', `/bids?jobId=${ids.job}`, ids.driver);
+  assert.equal(result.body.data[0].estimatedBookingAt, estimatedBookingAt);
+  assert.equal(f.data().Job[0].status, 'bidding');
+});
+
+test('structured HTTP access log omits request URLs, parameters, secrets and phone numbers', () => {
+  const format = require('../src/utils/access-log');
+  const log = format({ 'response-time': () => '1.4' }, {
+    method: 'POST', route: { path: '/:id/verify' }, originalUrl: '/auth/verify?code=123456',
+    params: { id: 'PRIVATE' }, body: { phone: '3001234567' }, headers: { Authorization: 'SECRET' },
+  }, { statusCode: 400 });
+  assert.deepEqual(JSON.parse(log), { level: 'info', event: 'http_request', method: 'POST', route: '/:id/verify', status: 400, durationMs: 1.4 });
+});
 function bids() {
   f.data().Bid.push({ _id: ids.bid, jobId: ids.job, mechanicId: ids.mechanic, status: 'pending', labourCost: 500, partsCost: 0, totalCost: 500, eta: 10 },
     { _id: ids.otherBid, jobId: ids.job, mechanicId: ids.otherMechanic, status: 'pending', labourCost: 500, partsCost: 0, totalCost: 500, eta: 10 });
@@ -45,7 +67,7 @@ test('registration rejects admin, invalid and non-string roles before writes', a
 });
 test('only driver can create a job, preserving supported input and R01 response', async () => {
   assert.equal((await request('POST', '/jobs', ids.mechanicUser, jobBody())).status, 403);
-  const r = await request('POST', '/jobs', ids.driver, { ...jobBody(), vehicleId: ids.vehicle, photos: ['https://example.test/image.png'] });
+  const r = await request('POST', '/jobs', ids.driver, { ...jobBody(), vehicleId: ids.vehicle });
   assert.equal(r.status, 201); assert.ok(r.body.data._id); assert.equal(r.body.data.userId, ids.driver);
   assert.deepEqual(r.body.data.aiDiagnosis, jobBody().aiDiagnosis); assert.equal(r.body.data.vehicleId, ids.vehicle);
 });
@@ -57,7 +79,7 @@ test('job creation rejects all protected fields and foreign vehicle', async () =
 });
 test('job payload bounds reject malformed coordinates/photos/diagnosis/description', async () => {
   for (const body of [{ ...jobBody(), location: { lat: 91, lng: 74 } },
-    { ...jobBody(), photos: ['file:///private.png'] }, { ...jobBody(), photos: Array(4).fill('https://example.test/a.png') },
+    { ...jobBody(), photos: ['file:///private.png'] }, { ...jobBody(), photos: ['https://example.test/a.png'] },
     { ...jobBody(), description: ' ' }, { ...jobBody(), aiDiagnosis: { fault_class: 'invented' } }]) {
     assert.equal((await request('POST', '/jobs', ids.driver, body)).status, 400);
   }
@@ -80,6 +102,11 @@ test('valid lifecycle requires all R06 stages in order', async () => {
   f.data().Bid.push({ _id: ids.bid, jobId: ids.job, mechanicId: ids.mechanic, status: 'accepted', labourCost: 500, partsCost: 0, totalCost: 500, eta: 10 });
   assert.equal((await request('PATCH', `/jobs/${ids.job}/status`, ids.mechanicUser, { status: 'completed' })).status, 409);
   for (const status of ['en_route', 'arrived', 'in_progress', 'completed']) {
+    if (status === 'arrived') {
+      const job = f.data().Job[0];
+      await require('../src/services/job-tracking.service').publish({ role: 'mechanic', id: ids.mechanicUser },
+        { jobId: ids.job, lat: job.location.lat, lng: job.location.lng, accuracy: 5, observedAt: new Date().toISOString() }, null);
+    }
     assert.equal((await request('PATCH', `/jobs/${ids.job}/status`, ids.mechanicUser, { status })).status, 200);
   }
   assert.equal((await request('PATCH', `/jobs/${ids.job}/status`, ids.mechanicUser, { status: 'en_route' })).status, 409);
@@ -193,16 +220,17 @@ test('regular login preserves response, token lifetimes and token separation', a
   assert.equal((await request('POST', '/auth/refresh', null, { refreshToken: r.body.refreshToken })).status, 403);
 });
 test('development OTP remains local while production never uses the bypass', async () => {
-  const original = Object.fromEntries(['NODE_ENV', 'DEV_OTP', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'].map(k => [k, process.env[k]]));
+  const original = Object.fromEntries(['NODE_ENV', 'OTP_DELIVERY_MODE', 'DEV_OTP', 'TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN'].map(k => [k, process.env[k]]));
   const service = require('../src/services/twilio.service');
   try {
     process.env.DEV_OTP = String(crypto.randomInt(100000, 999999));
     process.env.NODE_ENV = 'development';
-    assert.equal((await service.verifyOtp('3001234567', process.env.DEV_OTP)).status, 'approved');
-    assert.equal((await service.verifyOtp('3001234567', 'wrong')).status, 'rejected');
+    process.env.OTP_DELIVERY_MODE = 'development';
+    assert.equal(await service.verifyOtp({ delivery: 'development' }, process.env.DEV_OTP), 'approved');
+    assert.equal(await service.verifyOtp({ delivery: 'development' }, 'wrong'), 'rejected');
     process.env.NODE_ENV = 'production';
     process.env.TWILIO_ACCOUNT_SID = ''; process.env.TWILIO_AUTH_TOKEN = '';
-    await assert.rejects(service.verifyOtp('3001234567', process.env.DEV_OTP));
+    await assert.rejects(service.verifyOtp({ delivery: 'development' }, process.env.DEV_OTP), { status: 503 });
   } finally {
     for (const [key, value] of Object.entries(original)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;

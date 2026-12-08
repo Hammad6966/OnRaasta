@@ -21,6 +21,8 @@ if not args.nlp:
 process = psutil.Process()
 start = time.perf_counter()
 with local_client() as client:
+    if args.nlp:
+        client.headers["X-Internal-API-Key"] = os.environ["INTERNAL_API_KEY"]
     startup_ms = (time.perf_counter() - start) * 1000
     assert client.get("/diagnose/image/status").json()["models"] == args.models.split(",")
     assert (client.get("/ready").status_code == 200) == args.nlp

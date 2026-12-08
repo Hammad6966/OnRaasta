@@ -54,7 +54,7 @@ async function summary(filter) {
   return { ...serial(result), months: months.slice(0, 24).map(month => ({ month, ...serial(buckets.get(month)) })), moreMonths: months.length > 24 };
 }
 async function row(job) {
-  const fields = ['description', 'status', 'createdAt', 'completedAt', 'cancelledAt', 'acceptedBidId', 'mechanicId'];
+  const fields = ['description', 'status', 'createdAt', 'completedAt', 'cancelledAt', 'acceptedBidId', 'mechanicId', 'disputeId'];
   const data = { _id: String(job._id) };
   for (const key of fields) if (job[key] !== undefined) data[key] = job[key];
   const price = accounted(job) ? job.accounting : valid(job.agreedPricing, job.acceptedBidId) ? job.agreedPricing : null;

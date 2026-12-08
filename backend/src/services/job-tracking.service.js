@@ -7,6 +7,7 @@ const fail = require('../utils/http-error');
 const FRESH_MS = 60000, RETAIN_MS = 600000, PERSIST_MS = 15000, MIN_MS = 5000;
 const cache = new Map(), queues = new Map(), attempts = new Map();
 async function withJobLock(id, action) {
+  id = String(id).toLowerCase();
   const prior = queues.get(id) || Promise.resolve();
   const task = prior.catch(() => {}).then(action);
   queues.set(id, task);
@@ -23,7 +24,7 @@ function usable(job, point, now) {
     now - new Date(point.receivedAt).getTime() < RETAIN_MS && new Date(point.expiresAt).getTime() > now;
 }
 
-function requireArrivalProximity(job, radius, now = Date.now()) {
+function requireArrivalProximity(job, radius, now = Date.now(), allowManual = false) {
   if (!validCoordinates(job.location)) throw fail(409, 'The saved breakdown location is unavailable.');
   const cached = cache.get(String(job._id))?.point;
   const point = [cached, job.latestMechanicLocation]
@@ -32,12 +33,14 @@ function requireArrivalProximity(job, radius, now = Date.now()) {
   const age = point ? now - new Date(point.observedAt).getTime() : NaN;
   if (!(age >= -10000 && age <= FRESH_MS) || !validCoordinates(point) ||
       !Number.isFinite(point.accuracy) || point.accuracy < 0 || point.accuracy > 100) {
+    if (allowManual) return 'manual_override';
     throw fail(409, 'Arrival requires a recent, accurate GPS update. Wait for confirmed sharing and try again.');
   }
   const distance = haversine(job.location.lat, job.location.lng, point.lat, point.lng) * 1000;
   if (distance + point.accuracy > radius) {
     throw fail(409, `Arrival requires a GPS fix within ${radius} m of the breakdown, including GPS uncertainty.`);
   }
+  return 'gps_proximity';
 }
 async function publish(user, data, io, now = Date.now()) {
   // Identity/relay fields are never accepted from clients, even authenticated mechanics.
@@ -56,13 +59,14 @@ async function publish(user, data, io, now = Date.now()) {
       typeof data.observedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(data.observedAt)) throw fail(400, 'Invalid coordinates, accuracy or timestamp');
   const observed = Date.parse(data.observedAt);
   if (!Number.isFinite(observed) || new Date(observed).toISOString().slice(0, 19) !== data.observedAt.slice(0, 19) || now - observed > FRESH_MS || observed - now > 10000) throw fail(400, 'Location observation is stale or in the future');
-  return withJobLock(data.jobId, async () => {
+  const jobId = data.jobId.toLowerCase();
+  return withJobLock(jobId, async () => {
     const mechanic = await approvedMechanic(user);
-    const job = await Job.findById(data.jobId).select('+latestMechanicLocation');
+    const job = await Job.findById(jobId).select('+latestMechanicLocation');
     if (!job) throw fail(404, 'Job not found');
     if (!sameId(job.mechanicId, mechanic._id)) throw fail(403, 'Assigned mechanic access required');
     if (!job.acceptedBidId || job.status !== 'en_route') throw fail(409, 'Job does not permit location sharing');
-    const oldCache = cache.get(data.jobId);
+    const oldCache = cache.get(jobId);
     const previous = usable(job, oldCache?.point, now) ? oldCache.point : usable(job, job.latestMechanicLocation, now) ? job.latestMechanicLocation : null;
     if (previous) {
       const delta = observed - new Date(previous.observedAt).getTime();
@@ -86,8 +90,8 @@ async function publish(user, data, io, now = Date.now()) {
     await approvedMechanic(user);
     if (!await User.exists({ _id: user.id, role: 'mechanic', isActive: true, isVerified: true })) throw fail(403, 'Account is inactive or unverified');
     if (!current || current.status !== 'en_route' || !sameId(current.mechanicId, mechanic._id) || !sameId(current.acceptedBidId, job.acceptedBidId)) throw fail(409, 'Job no longer permits tracking');
-    if (cache.size >= 10000 && !cache.has(data.jobId)) cache.delete(cache.keys().next().value);
-    cache.set(data.jobId, { point, persistedAt: persisted ? now : lastPersisted });
+    if (cache.size >= 10000 && !cache.has(jobId)) cache.delete(cache.keys().next().value);
+    cache.set(jobId, { point, persistedAt: persisted ? now : lastPersisted });
     const output = canonical(current, point), room = `user_${current.userId}`;
     if (io) {
       for (const socket of io.sockets.sockets.values()) {
@@ -105,18 +109,20 @@ async function publish(user, data, io, now = Date.now()) {
 }
 async function latest(req, res, next) {
   try {
-    const job = await Job.findById(req.params.id).select('+latestMechanicLocation');
-    if (!job) throw fail(404, 'Job not found');
-    if (!await canViewJob(req.user, job)) throw fail(403, 'Job location access forbidden');
-    const mechanic = job.mechanicId ? await Mechanic.findById(job.mechanicId) : null;
-    const eligible = mechanic?.isApproved && await User.exists({ _id: mechanic.userId, role: 'mechanic', isActive: true, isVerified: true });
-    const now = Date.now(), allowed = !!(job.status === 'en_route' && job.acceptedBidId && eligible);
-    const cached = cache.get(String(job._id))?.point;
-    const point = allowed && (usable(job, cached, now) ? cached : usable(job, job.latestMechanicLocation, now) ? job.latestMechanicLocation : null);
-    const ageMs = point ? Math.max(0, now - new Date(point.observedAt).getTime()) : null;
-    res.json({ success: true, data: { jobId: String(job._id), trackingAllowed: allowed,
-      location: point ? canonical(job, point) : null, ageMs, fresh: point ? ageMs <= FRESH_MS : false,
-      serverTime: new Date(now).toISOString(), freshForSeconds: FRESH_MS / 1000 } });
+    await withJobLock(req.params.id, async () => {
+      const job = await Job.findById(req.params.id).select('+latestMechanicLocation');
+      if (!job) throw fail(404, 'Job not found');
+      if (!await canViewJob(req.user, job)) throw fail(403, 'Job location access forbidden');
+      const mechanic = job.mechanicId ? await Mechanic.findById(job.mechanicId) : null;
+      const eligible = mechanic?.isApproved && await User.exists({ _id: mechanic.userId, role: 'mechanic', isActive: true, isVerified: true });
+      const now = Date.now(), allowed = !!(job.status === 'en_route' && job.acceptedBidId && eligible);
+      const cached = cache.get(String(job._id))?.point;
+      const point = allowed && (usable(job, cached, now) ? cached : usable(job, job.latestMechanicLocation, now) ? job.latestMechanicLocation : null);
+      const ageMs = point ? Math.max(0, now - new Date(point.observedAt).getTime()) : null;
+      res.set('Cache-Control', 'no-store').json({ success: true, data: { jobId: String(job._id), trackingAllowed: allowed,
+        location: point ? canonical(job, point) : null, ageMs, fresh: point ? ageMs <= FRESH_MS : false,
+        serverTime: new Date(now).toISOString(), freshForSeconds: FRESH_MS / 1000 } });
+    });
   } catch (err) { next(err); }
 }
 async function sweep(now = Date.now()) {

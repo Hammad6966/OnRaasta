@@ -6,18 +6,22 @@ const fail = require('../utils/http-error');
 const { withJobLock } = require('../services/job-tracking.service');
 const { transitionJob } = require('../services/job-lifecycle.service');
 const notifications = require('../services/notification-events.service');
+const deadlines = require('../services/job-deadlines.service');
 
 const createJob = async (req, res, next) => {
   try {
     if (req.user.role !== 'user') throw fail(403, 'Driver access required');
-    const { description, location, faultClass, aiDiagnosis, photos, vehicleId } = req.body;
+    const { description, location, faultClass, aiDiagnosis, vehicleId } = req.body;
     const create = async (session) => {
       if (vehicleId) {
       const vehicle = await Vehicle.findById(vehicleId).session(session);
       if (!vehicle) throw fail(404, 'Vehicle not found');
       if (!sameId(vehicle.userId, req.user.id)) throw fail(403, 'Vehicle does not belong to driver');
       }
-      const data = { userId: req.user.id, description: description.trim(), location, faultClass, aiDiagnosis, photos, vehicleId };
+      const data = { userId: req.user.id, description: description.trim(),
+        location: { lat: location.lat, lng: location.lng, ...(location.address?.trim() ? { address: location.address.trim() } : {}) },
+        faultClass, aiDiagnosis, vehicleId,
+        expiresAt: deadlines.deadline('JOB_REQUEST_TTL_MINUTES') };
       return session ? (await Job.create([data], { session }))[0] : Job.create(data);
     };
     const job = vehicleId ? await require('./users.controller').withVehicles(req.user.id, create) : await create();
@@ -33,10 +37,12 @@ const createJob = async (req, res, next) => {
 const listJobs = require('../services/history.service').list;
 const getJob = async (req, res, next) => {
   try {
-    const job = await Job.findById(req.params.id);
+    const job = await Job.findById(req.params.id).select('-latestMechanicLocation -dismissedMechanics -photos');
     if (!job) throw fail(404, 'Job not found');
     if (!await canViewJob(req.user, job)) throw fail(403, 'Job access forbidden');
-    res.json({ success: true, data: job });
+    const requestExpired = job.closureReason === 'request_expired' ||
+      !job.acceptedBidId && deadlines.due(job) && ['pending', 'bidding'].includes(job.status);
+    res.json({ success: true, data: job, requestExpired });
   } catch (err) { next(err); }
 };
 const updateStatus = async (req, res, next) => {
@@ -52,4 +58,14 @@ const updateStatus = async (req, res, next) => {
     res.json({ success: true, job });
   } catch (err) { next(err); }
 };
-module.exports = { createJob, listJobs, getJob, updateStatus };
+async function decline(req, res, next) {
+  try {
+    const { job, bid } = await deadlines.declineRequest(req.user, req.params.id);
+    if (bid) {
+      try { await deadlines.publishBidChange(job, bid, bid.status); } catch { /* Reload recovers the change. */ }
+    }
+    try { await require('../socket/socket').publishOpportunityClosed(job._id, [req.user.id]); } catch { /* Idempotent retry. */ }
+    res.json({ success: true });
+  } catch (error) { next(error); }
+}
+module.exports = { createJob, listJobs, getJob, updateStatus, decline };

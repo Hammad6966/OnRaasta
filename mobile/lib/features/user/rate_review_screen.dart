@@ -7,6 +7,8 @@ import '../../providers/review_form_controller.dart';
 import '../../services/review_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../models/bid_model.dart';
+import '../../models/history_models.dart';
 
 class RateReviewScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic> bid;
@@ -24,6 +26,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
   final List<String> _selectedTags = [];
   final TextEditingController _commentController = TextEditingController();
   late final ReviewFormController _review;
+  bool _confirming = false;
   bool get _isLoading => _review.submitting;
 
   int _animatingStar = -1;
@@ -94,15 +97,35 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
       return;
     }
 
-    if (!_review.canSubmit) return;
-    final success = await _review.submit(
-        _selectedStars, List.of(_selectedTags), _commentController.text);
-    if (!mounted) return;
-    if (success) {
-      _showSnack('Thank you for your review!');
-      context.go('/user-home');
-    } else if (_review.error != null) {
-      _showSnack(_review.error!);
+    if (!_review.canSubmit || _confirming) return;
+    _confirming = true;
+    final stars = _selectedStars,
+        tags = List<String>.of(_selectedTags),
+        comment = _commentController.text;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Submit this review?'),
+          content: Text(
+              'You rated this completed repair $stars out of 5. You can edit your review before sending it.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Edit review')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Confirm review')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      final success = await _review.submit(stars, tags, comment);
+      if (mounted && !success && _review.error != null) {
+        _showSnack(_review.error!);
+      }
+    } finally {
+      _confirming = false;
     }
   }
 
@@ -126,7 +149,31 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_review.submitted) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Review confirmation')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.check_circle_outline, size: 48),
+              const SizedBox(height: 16),
+              const Text('Review submitted'),
+              const Text('Your rating was saved for this repair.'),
+              const SizedBox(height: 16),
+              FilledButton(
+                  onPressed: () => context.go('/user-home'),
+                  child: const Text('Done')),
+            ]),
+          ),
+        ),
+      );
+    }
     final mechanicName = _review.booking?.bid.mechanicName ?? 'Mechanic';
+    final booking = _review.booking;
+    final completion = _review.verified && booking?.job['status'] == 'completed'
+        ? booking
+        : null;
     final initials = mechanicName
         .split(' ')
         .where((w) => w.isNotEmpty)
@@ -159,6 +206,36 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
                           onPressed: _review.reload,
                           child: const Text('Retry verification')),
                     _MechanicCard(initials: initials, name: mechanicName),
+                    if (completion != null) ...[
+                      const SizedBox(height: 12),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Completed service',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium),
+                                if (textValue(completion.job['description'])
+                                    case final description?)
+                                  Text(description),
+                                if (completion.job['completedAt'] != null)
+                                  Text(
+                                      'Completed ${historyDate(completion.job['completedAt'])}'),
+                                const Divider(),
+                                Text(
+                                    'Labour: ${money(completion.bid.labourCost)}'),
+                                Text(
+                                    'Parts: ${money(completion.bid.partsCost)}'),
+                                Text(
+                                    'Agreed total: ${money(completion.bid.totalCost)}'),
+                                const Text('Payment status unverified'),
+                              ]),
+                        ),
+                      ),
+                    ],
                     _StarRow(
                       selectedStars: _selectedStars,
                       animatingStar: _animatingStar,

@@ -62,6 +62,18 @@ class HistoryJobCard extends StatelessWidget {
                   builder: (_) => _JobDetail(
                       id: job.id, service: service, mechanic: mechanic)),
               child: const Text('View Details')),
+          TextButton(
+              onPressed: () => context.push('/jobs/${job.id}/files'),
+              child: Text(job.status == 'completed' ? 'Photos and receipt' : 'Job photos')),
+          if (job.data['disputeId'] != null ||
+              job.status == 'disputed' ||
+              !mechanic && job.status == 'in_progress')
+            TextButton(
+              onPressed: () => context.push('/jobs/${job.id}/dispute'),
+              child: Text(job.status == 'in_progress'
+                  ? 'Raise dispute'
+                  : 'View dispute'),
+            ),
         ]),
       );
 }
@@ -124,7 +136,8 @@ class _JobDetailState extends State<_JobDetail> {
       if (!mounted || epoch != AuthService.instance.epoch) return;
       final route = widget.mechanic
           ? '/active-job'
-          : ['in_progress', 'completed'].contains(booking.job['status'])
+          : ['in_progress', 'disputed', 'completed']
+                  .contains(booking.job['status'])
               ? '/job-in-progress'
               : '/live-tracking';
       final router = GoRouter.of(context);

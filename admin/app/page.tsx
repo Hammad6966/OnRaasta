@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import {
   Users,
   Wrench,
@@ -23,6 +24,9 @@ import {
 } from 'recharts';
 
 import { adminRequest } from '../lib/admin-api';
+import { formatMinor } from '../lib/admin-format';
+import { useAdminSos } from '../lib/use-admin-sos';
+import type { BookedAmounts } from '../lib/types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -33,13 +37,21 @@ interface Stats {
   pendingVerifications: number;
   totalRevenue: number;
   newUsersToday: number;
-  bookedTotals: { grossMinor: string; commissionMinor: string; netMinor: string; completedJobs: number; unpricedJobs: number };
+  bookedTotals: BookedAmounts;
+  registeredMechanics?: number;
+  pendingDocuments?: number;
+  activeSos?: number;
+  onlineMechanics?: number;
+  activeDisputes?: number;
+  reviews?: { count: number; average: number | null };
+  jobsByStatus?: Record<string, number>;
 }
 
 interface ChartPoint { day: string; jobs: number }
 interface FaultPoint  { name: string; value: number }
 
 interface RecentJob {
+  _id: string;
   jobId: string;
   user: string;
   status: string;
@@ -50,16 +62,13 @@ interface RecentJob {
 
 // ── KPI Card ──────────────────────────────────────────────────────────────────
 
-function formatMinor(value: string) {
-  const n = BigInt(value); return `PKR ${(n / BigInt(100)).toLocaleString('en-PK')}.${String(n % BigInt(100)).padStart(2, '0')}`;
-}
-
 function KpiCard({
-  label, value, trend, icon, iconColor,
+  label, value, trend, detail, icon, iconColor,
 }: {
   label: string;
   value: string | number;
   trend?: string;
+  detail?: string;
   icon: React.ReactNode;
   iconColor: string;
 }) {
@@ -80,6 +89,7 @@ function KpiCard({
           <TrendingUp size={12} /> {trend}
         </p>
       )}
+      {detail && <p className="text-slate-400 text-xs mt-2">{detail}</p>}
     </div>
   );
 }
@@ -93,6 +103,7 @@ const STATUS_STYLES: Record<string, string> = {
   en_route:    'bg-blue-500/10   text-blue-400   border-blue-500/30',
   arrived:     'bg-orange-500/10 text-orange-400 border-orange-500/30',
   in_progress: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
+  disputed:    'bg-orange-500/10 text-orange-400 border-orange-500/30',
   completed:   'bg-green-500/10  text-green-400  border-green-500/30',
   cancelled:   'bg-red-500/10    text-red-400    border-red-500/30',
 };
@@ -116,24 +127,45 @@ export default function DashboardPage() {
   const generation = useRef(0);
   const [error, setError] = useState('');
   const [stats,      setStats]      = useState<Stats | null>(null);
-  const [jobsChart,  setJobsChart]  = useState<ChartPoint[]>([]);
-  const [faults,     setFaults]     = useState<FaultPoint[]>([]);
-  const [recentJobs, setRecentJobs] = useState<RecentJob[]>([]);
+  const [jobsChart,  setJobsChart]  = useState<ChartPoint[] | null>(null);
+  const [faults,     setFaults]     = useState<FaultPoint[] | null>(null);
+  const [recentJobs, setRecentJobs] = useState<RecentJob[] | null>(null);
   const [loading,    setLoading]    = useState(true);
+  const [sos, setSos] = useState<number | null>(null);
+  const sosRequest = useRef<AbortController | null>(null);
+  const refreshSos = useCallback(() => {
+    sosRequest.current?.abort();
+    const controller = new AbortController();
+    sosRequest.current = controller;
+    void adminRequest<{ data: { count: number } }>('/sos/active-count', { signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted) {
+          const count = result.data.count;
+          setSos(Number.isSafeInteger(count) && count >= 0 ? count : null);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setSos(null); });
+  }, []);
+  const liveSos = useAdminSos(refreshSos);
+  useEffect(() => {
+    refreshSos();
+    return () => sosRequest.current?.abort();
+  }, [refreshSos]);
 
   const fetchAll = useCallback(async () => {
     const current = ++generation.current;
-    try {
-      setError('');
-      const [s, j, f, r] = await Promise.all([
+    const [s, j, f, r] = await Promise.allSettled([
         adminRequest<{ data: Stats }>('/stats'), adminRequest<{ data: ChartPoint[] }>('/jobs-chart'),
         adminRequest<{ data: FaultPoint[] }>('/faults-chart'), adminRequest<{ data: RecentJob[] }>('/recent-jobs'),
-      ]);
-      if (current !== generation.current) return;
-      setStats(s.data); setJobsChart(j.data); setFaults(f.data); setRecentJobs(r.data);
-    } catch (e) {
-      if (current === generation.current) { setStats(null); setJobsChart([]); setFaults([]); setRecentJobs([]); setError(e instanceof Error ? e.message : 'Unable to load dashboard'); }
-    } finally { if (current === generation.current) setLoading(false); }
+    ]);
+    if (current !== generation.current) return;
+    const failed = [s, j, f, r].some(result => result.status === 'rejected');
+    setError(failed ? 'Some dashboard data could not be loaded.' : '');
+    setStats(s.status === 'fulfilled' ? s.value.data : null);
+    setJobsChart(j.status === 'fulfilled' ? j.value.data : null);
+    setFaults(f.status === 'fulfilled' ? f.value.data : null);
+    setRecentJobs(r.status === 'fulfilled' ? r.value.data : null);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -144,7 +176,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div role="status" aria-label="Loading dashboard" className="flex items-center justify-center h-64">
         <div className="w-8 h-8 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -158,15 +190,22 @@ export default function DashboardPage() {
           Dashboard
         </h1>
         <p className="text-[#94A3B8] text-sm mt-1">
-          Real-time overview · auto-refreshes every 60s
+          Data refreshes every 60 seconds
         </p>
       </div>
 
       {error && <p role="alert" className="text-red-400 mb-4">{error} <button className="underline" onClick={fetchAll}>Retry</button></p>}
+      <div role="status" className={`mb-4 rounded-lg border px-4 py-3 ${sos && sos > 0 ? 'border-red-500 bg-red-950' : 'border-[#1E3A5F]'}`}>
+        <Link href="/sos" className="font-semibold underline">
+          {sos == null ? 'SOS status unavailable' : sos === 0 ? 'No active SOS reports' : `${sos} active SOS report${sos === 1 ? '' : 's'}`}
+        </Link>
+        <span className="ml-3 text-sm text-slate-300">{liveSos ? 'Live updates' : 'Polling fallback'}</span>
+        <button onClick={refreshSos} className="ml-3 text-sm underline">Refresh SOS</button>
+      </div>
       <p className="text-[#94A3B8] mb-4">{stats ? `Completed jobs: ${stats.bookedTotals.completedJobs}; incomplete financial records excluded: ${stats.bookedTotals.unpricedJobs}` : 'Dashboard data unavailable'}</p>
       {stats && <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4"><KpiCard label="Gross Booked Amount (not cash collected)" value={formatMinor(stats.bookedTotals.grossMinor)} icon={<Car size={24}/>} iconColor="#2563EB"/><KpiCard label="Booked Platform Commission (not collected)" value={formatMinor(stats.bookedTotals.commissionMinor)} icon={<Shield size={24}/>} iconColor="#F97316"/></div>}
       {/* KPI grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
         <KpiCard
           label="Registered Drivers"
           value={stats?.totalUsers ?? '—'}
@@ -180,6 +219,8 @@ export default function DashboardPage() {
           icon={<Wrench size={24} />}
           iconColor="#F97316"
         />
+        <KpiCard label="Registered Mechanics" value={stats?.registeredMechanics ?? '—'} icon={<Wrench size={24}/>} iconColor="#F97316"/>
+        <KpiCard label="Online Eligible Mechanics" value={stats?.onlineMechanics ?? '—'} icon={<Users size={24}/>} iconColor="#2563EB"/>
         <KpiCard
           label="Active Jobs"
           value={stats?.activeJobs ?? '—'}
@@ -192,6 +233,13 @@ export default function DashboardPage() {
           icon={<Shield size={24} />}
           iconColor="#F59E0B"
         />
+        <KpiCard label="Pending Document Reviews" value={stats?.pendingDocuments ?? '—'} icon={<Shield size={24}/>} iconColor="#F59E0B"/>
+        <KpiCard label="Cancelled Jobs" value={stats?.jobsByStatus?.cancelled ?? '—'} icon={<Car size={24}/>} iconColor="#F97316"/>
+        <KpiCard label="Active SOS Alerts" value={sos ?? '—'} icon={<Shield size={24}/>} iconColor="#EF4444"/>
+        <KpiCard label="Active Disputes" value={stats?.activeDisputes ?? '—'} icon={<Shield size={24}/>} iconColor="#F97316"/>
+        <KpiCard label="Recorded Reviews" value={stats?.reviews?.count ?? '—'}
+          detail={stats?.reviews?.average == null ? undefined : `${stats.reviews.average.toFixed(1)} / 5 average`}
+          icon={<Users size={24}/>} iconColor="#2563EB"/>
       </div>
 
       {/* Charts */}
@@ -204,7 +252,7 @@ export default function DashboardPage() {
           >
             Jobs This Week
           </h2>
-          {jobsChart.length > 0 ? (
+          {jobsChart?.length ? (
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={jobsChart}>
                 <XAxis
@@ -243,7 +291,7 @@ export default function DashboardPage() {
             </ResponsiveContainer>
           ) : (
             <div className="flex items-center justify-center h-[220px] text-[#94A3B8] text-sm">
-              No data yet
+              {jobsChart === null ? 'Job chart unavailable' : 'No job activity recorded'}
             </div>
           )}
         </div>
@@ -256,7 +304,7 @@ export default function DashboardPage() {
           >
             Common Faults
           </h2>
-          {faults.length > 0 ? (
+          {faults?.length ? (
             <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie
@@ -268,8 +316,8 @@ export default function DashboardPage() {
                   paddingAngle={3}
                   dataKey="value"
                 >
-                  {faults.map((_, i) => (
-                    <Cell key={i} fill={FAULT_COLORS[i % FAULT_COLORS.length]} />
+                {faults.map((fault, i) => (
+                    <Cell key={fault.name} fill={FAULT_COLORS[i % FAULT_COLORS.length]} />
                   ))}
                 </Pie>
                 <Legend
@@ -294,7 +342,7 @@ export default function DashboardPage() {
             </ResponsiveContainer>
           ) : (
             <div className="flex items-center justify-center h-[240px] text-[#94A3B8] text-sm">
-              No fault data yet
+              {faults === null ? 'Fault chart unavailable' : 'No classified faults recorded'}
             </div>
           )}
         </div>
@@ -309,8 +357,8 @@ export default function DashboardPage() {
           Recent Jobs
         </h2>
 
-        {recentJobs.length === 0 ? (
-          <p className="text-[#94A3B8] text-sm text-center py-8">No jobs yet</p>
+        {!recentJobs?.length ? (
+          <p className="text-[#94A3B8] text-sm text-center py-8">{recentJobs === null ? 'Recent jobs unavailable' : 'No jobs yet'}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -327,13 +375,13 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {recentJobs.map((job, i) => (
+                {recentJobs.map((job) => (
                   <tr
-                    key={i}
+                    key={job._id}
                     className="border-t border-[#1E3A5F] hover:bg-[#0D1B2E] transition-colors"
                   >
                     <td className="py-3 pr-6 text-[#94A3B8] font-mono text-xs">
-                      #{job.jobId}
+                      <Link href={`/jobs/${job._id}`} className="text-blue-200 underline">#{job.jobId}</Link>
                     </td>
                     <td className="py-3 pr-6 text-white">{job.user}</td>
                     <td className="py-3 pr-6">

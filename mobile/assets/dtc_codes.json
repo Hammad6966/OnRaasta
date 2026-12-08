@@ -1,0 +1,9 @@
+{
+  "P0087": "Fuel rail pressure is below the expected range.",
+  "P0133": "The oxygen sensor on bank 1, sensor 1 responds slowly.",
+  "P0171": "The fuel mixture for bank 1 is too lean.",
+  "P0172": "The fuel mixture for bank 1 is too rich.",
+  "P0174": "The fuel mixture for bank 2 is too lean.",
+  "P0300": "Random or multiple-cylinder misfires were detected.",
+  "P0308": "A misfire was detected in cylinder 8."
+}

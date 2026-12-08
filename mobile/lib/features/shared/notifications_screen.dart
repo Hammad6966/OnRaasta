@@ -123,8 +123,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         _message('This request was assigned to another mechanic.');
         return;
       }
+      if (mechanic && item.type == 'bid_expired') {
+        _message('This bid is no longer open for acceptance.');
+        return;
+      }
       if (jobId == null) {
         _message('There is no related item to open.');
+        return;
+      }
+      if (item.type.startsWith('dispute_')) {
+        router.push('/jobs/$jobId/dispute');
         return;
       }
       if (mechanic && item.type == 'nearby_request') {
@@ -141,7 +149,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         }
         return;
       }
-      if (!mechanic && ['bid_received', 'job_cancelled'].contains(item.type)) {
+      if (!mechanic &&
+          ['bid_received', 'bid_expired', 'bid_withdrawn', 'job_cancelled', 'job_expired'].contains(item.type)) {
         final response = await ApiService.instance.dio.get('/jobs/$jobId');
         final job = objectMap(objectMap(response.data)['data']);
         if (!current()) return;
@@ -169,7 +178,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             extra: booking.isActive ? booking : null);
       } else if (booking.isActive || status == 'completed') {
         router.push(
-            ['in_progress', 'completed'].contains(status)
+            ['in_progress', 'disputed', 'completed'].contains(status)
                 ? '/job-in-progress'
                 : '/live-tracking',
             extra: booking);
@@ -194,6 +203,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 
   IconData _icon(String type) => switch (type) {
+        'dispute_open' ||
+        'dispute_under_review' ||
+        'dispute_resolved' =>
+          Icons.gavel_outlined,
         'bid_received' ||
         'bid_accepted' ||
         'bid_declined' =>

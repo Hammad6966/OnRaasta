@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY main.py diagnosis_model.py image_diagnosis.py ./
+COPY main.py diagnosis_model.py image_diagnosis.py internal_access.py ./
 COPY routers/ ./routers/
 COPY data/ ./data/
 

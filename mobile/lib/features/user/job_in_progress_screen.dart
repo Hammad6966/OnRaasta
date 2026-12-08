@@ -44,12 +44,14 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
     Icons.build,
     Icons.check_circle
   ];
-  int get _step => _statuses.indexOf(_status);
+  int get _step =>
+      _statuses.indexOf(_status == 'disputed' ? 'in_progress' : _status);
   String get _title => switch (_status) {
         'accepted' => 'Booking accepted',
         'en_route' => 'Mechanic En Route',
         'arrived' => 'Mechanic Arrived',
         'in_progress' => 'Repair In Progress',
+        'disputed' => 'Job Disputed',
         'completed' => 'Job Completed',
         'cancelled' => 'Job Cancelled',
         _ => 'Saved Job'
@@ -59,7 +61,8 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
         'en_route' => 'Your mechanic is on the way',
         'arrived' => 'Your mechanic confirmed arrival',
         'in_progress' => 'Your mechanic is working on your vehicle',
-        'completed' => 'Your mechanic confirmed completion',
+        'disputed' => 'Job on hold for Admin review',
+        'completed' => 'This job has been completed',
         'cancelled' => 'This job has been cancelled',
         _ => 'Reload the saved job'
       };
@@ -275,21 +278,23 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                     Icon(_step >= 0 ? _icons[_step] : Icons.info_outline,
                         color: _color(), size: 24),
                     const SizedBox(width: 12),
-                    Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(_title,
-                              style: const TextStyle(
-                                  fontFamily: 'Syne',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white)),
-                          Text(_subtitle,
-                              style: const TextStyle(
-                                  fontFamily: 'DM Sans',
-                                  fontSize: 13,
-                                  color: Color(0xFF94A3B8))),
-                        ]),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(_title,
+                                style: const TextStyle(
+                                    fontFamily: 'Syne',
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white)),
+                            Text(_subtitle,
+                                style: const TextStyle(
+                                    fontFamily: 'DM Sans',
+                                    fontSize: 13,
+                                    color: Color(0xFF94A3B8))),
+                          ]),
+                    ),
                   ]),
                 ),
 
@@ -401,6 +406,26 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                       mechanic: false,
                       enabled: _assignment.verified && !_assignment.loading),
                 ),
+                if (_assignment.verified &&
+                    (_status == 'in_progress' ||
+                        _status == 'disputed' ||
+                        _booking.job['disputeId'] != null))
+                  TextButton.icon(
+                    onPressed: () async {
+                      await context.push('/jobs/${_booking.jobId}/dispute');
+                      if (mounted) await _assignment.reload();
+                    },
+                    icon: const Icon(Icons.gavel_outlined),
+                    label: Text(_status == 'in_progress'
+                        ? 'Raise dispute'
+                        : 'View dispute'),
+                  ),
+                if (_assignment.verified)
+                  TextButton.icon(
+                    onPressed: () => context.push('/jobs/${_booking.jobId}/files'),
+                    icon: const Icon(Icons.attach_file),
+                    label: Text(_status == 'completed' ? 'Photos and receipt' : 'Job photos'),
+                  ),
 
                 // Bid details
                 Container(
@@ -478,11 +503,12 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
             child: SafeArea(
               top: false,
               child: OnRaastaButton(
-                label: _status == 'completed'
-                    ? (_reviewed ? 'Review submitted' : 'Rate Mechanic')
-                    : _status == 'cancelled'
-                        ? 'Job Cancelled'
-                        : 'Waiting for mechanic confirmation',
+                label: switch (_status) {
+                  'completed' => _reviewed ? 'Review submitted' : 'Rate Mechanic',
+                  'cancelled' => 'Job Cancelled',
+                  'disputed' => 'Waiting for dispute resolution',
+                  _ => 'Waiting for mechanic confirmation',
+                },
                 isLoading: _openingReview,
                 isDisabled: _reviewed ||
                     !_assignment.verified ||

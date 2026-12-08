@@ -8,6 +8,7 @@ const fail = require('../utils/http-error');
 let io;
 const presence = require('../services/presence.service');
 const tracking = require('../services/job-tracking.service');
+const deadlines = require('../services/job-deadlines.service');
 const getIo = () => io;
 const sosEvents = ['sos:triggered', 'sos:changed'];
 async function publishSos(alert) {
@@ -27,7 +28,7 @@ async function publishSos(alert) {
     } catch { socket.disconnect(true); }
   }
 }
-async function publishNotification(recipientId, role, payload) {
+async function publishPersonal(recipientId, role, event, payload) {
   if (!io) return;
   const room = `user_${recipientId}`;
   for (const socketId of io.sockets.adapter.rooms.get(room) ?? []) {
@@ -36,11 +37,24 @@ async function publishNotification(recipientId, role, payload) {
     try {
       const actor = await authenticateAccessToken(socket.handshake.auth?.token);
       if (actor.role === role && sameId(actor.id, recipientId) && socket.connected && socket.rooms.has(room)) {
-        socket.emit('notification:new', payload);
+        socket.emit(event, payload);
       }
     } catch { /* Expired or revoked sessions recover history after signing in. */ }
   }
 }
+const publishNotification = (recipientId, role, payload) => publishPersonal(recipientId, role, 'notification:new', payload);
+const publishOpportunityClosed = (jobId, recipients) => Promise.all(recipients.map(id =>
+  publishPersonal(id, 'mechanic', 'job:unavailable', { jobId: String(jobId) })));
+async function publishExpiredOpportunity(job) {
+  if (!io || !presence.validCoordinates(job.location)) return;
+  const entries = await presence.nearby(job.location.lat, job.location.lng);
+  await publishOpportunityClosed(job._id, entries.filter(({ entry }) => presence.current(entry)).map(({ user }) => user.id));
+}
+const publishOfferChange = (job, bid, status, mechanicUserId) => {
+  const payload = { jobId: String(job._id), bidId: String(bid._id), status };
+  return Promise.all([publishPersonal(job.userId, 'user', 'bid:changed', payload),
+    ...(mechanicUserId ? [publishPersonal(mechanicUserId, 'mechanic', 'bid:changed', payload)] : [])]);
+};
 function revokeSession(sid) {
   if (!io) return;
   for (const namespace of io._nsps.values()) {
@@ -129,7 +143,8 @@ function initSocket(server) {
   tracking.clearCache();
   tracking.sweep().catch(() => {});
   io = new Server(server, { cors: { origin: require('../utils/cors-origins')() }, maxHttpBufferSize: 100000 });
-  const sweep = setInterval(() => { presence.eligibleEntries().catch(() => {}); tracking.sweep().catch(() => {}); }, 30000);
+  const expire = () => deadlines.sweep().catch(() => console.warn('Job deadline sweep failed'));
+  const sweep = setInterval(() => { presence.eligibleEntries().catch(() => {}); tracking.sweep().catch(() => {}); expire(); }, 30000);
   sweep.unref();
   io.engine.on('close', () => { clearInterval(sweep); presence.clear(); tracking.clearCache(); });
   io.use(handshake);
@@ -162,7 +177,7 @@ function initSocket(server) {
     bind(socket, 'mechanic:update_location', (data, user) => presence.update(socket, user, data));
     bind(socket, 'job:mechanic_location', (data, user) => tracking.publish(user, data, io));
     for (const event of ['job:created', 'job:new_request', 'bid:new', 'bid:accepted',
-      'job:assigned', 'job:unavailable', 'bid:declined',
+      'job:assigned', 'job:unavailable', 'bid:declined', 'bid:changed',
       'job:status_changed', 'doc:status_update', 'mechanic:approval_changed', 'chat:new',
       'notification:new', 'notification:read', 'notification:read-all', ...sosEvents]) {
       bind(socket, event, async () => { throw fail(403, 'Server-generated event only'); });
@@ -174,13 +189,13 @@ function initSocket(server) {
 function jobPayload(job, distance) {
   return { jobId: String(job._id), description: job.description, location: job.location,
     lat: job.location.lat, lng: job.location.lng, faultClass: job.faultClass, aiDiagnosis: job.aiDiagnosis,
-    createdAt: job.createdAt, distance };
+    createdAt: job.createdAt, expiresAt: job.expiresAt, distance };
 }
 async function broadcastJobToMechanics(jobData) {
   if (!io || !idPattern.test(jobData?.jobId)) return;
   // Saved HTTP job data is authoritative, including its location and open state.
-  const job = await Job.findById(jobData.jobId);
-  if (!job || !['pending', 'bidding'].includes(job.status) || job.acceptedBidId || !coordinates(job.location)) return;
+  const job = await Job.findById(jobData.jobId).select('+dismissedMechanics');
+  if (!deadlines.open(job) || !coordinates(job.location)) return;
   await require('../services/notification-events.service').nearbyRequests(job, (entry, distance) => {
     io.to(entry.socket.id).emit('job:new_request', jobPayload(job, distance));
   });
@@ -239,7 +254,9 @@ async function publishJobStatus(job) {
     } catch { socket.disconnect(true); }
   }
   const payload = { jobId: String(job._id), status: job.status, version: job.statusVersion,
+    ...(job.closureReason ? { closureReason: job.closureReason } : {}),
     changedAt: job.statusChangedAt, ...(job.updatedAt ? { updatedAt: job.updatedAt } : {}) };
   io.to(rooms).emit('job:status_changed', payload);
 }
-module.exports = { revokeAccount, publishApproval, publishNotification, publishSos, revokeSession, initSocket, getIo, broadcastJobToMechanics, revokeMechanicPresence, jobPayload, publishAssignment, publishJobStatus };
+module.exports = { revokeAccount, publishApproval, publishNotification, publishSos, revokeSession, initSocket, getIo, broadcastJobToMechanics, revokeMechanicPresence, jobPayload, publishAssignment, publishJobStatus,
+  publishExpiredOpportunity, publishOpportunityClosed, publishOfferChange };

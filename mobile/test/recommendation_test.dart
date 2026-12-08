@@ -167,6 +167,73 @@ void main() {
             .bidId,
         'a');
   });
+  test(
+      'closest sorts by published distance bands and puts unranked offers last',
+      () {
+    final a = bid(id: 'a'), b = bid(id: 'b'), unknown = bid(id: 'missing');
+    final ranks = ranking([
+      rankFor(a, distance: 5.0),
+      rankFor(b, distance: 1.0),
+    ]).rankings;
+    expect(sortedOffers([unknown, a, b], 3, ranks).map((offer) => offer.bidId),
+        ['b', 'a', 'missing']);
+  });
+  test(
+      'an estimate is distinct from the travel ETA and survives partial updates',
+      () {
+    final offer = BidModel.fromJson({
+      ...bidJson(),
+      'estimatedBookingAt': '2030-12-08T10:00:00.000Z',
+      'eta': 8,
+      'cnicStatus': 'pending',
+    });
+    final merged = offer.merge(BidModel.fromJson(bidJson()));
+    expect(offer.eta, 8);
+    expect(merged.estimatedBookingAt?.toUtc().toIso8601String(),
+        '2030-12-08T10:00:00.000Z');
+    expect(merged.cnicStatusLabel, 'Pending document review');
+  });
+  test(
+      'response policy weights can change the score without changing bid price',
+      () {
+    final raw = {
+      'success': true,
+      'data': {
+        'jobId': 'job-1',
+        'policyVersion': 'weighted_rules_v1',
+        'distanceType': 'straight_line_km',
+        'expiresAt': DateTime.now().toIso8601String(),
+        'weights': {
+          'skillMatch': 0,
+          'distanceScore': 1,
+          'ratingScore': 0,
+          'priceScore': 0,
+        },
+        'rankings': [
+          {
+            'bidId': 'bid-1',
+            'mechanicId': 'mechanic-1',
+            'totalMinor': 50000,
+            'distanceKm': 4,
+            'rating': 5,
+            'reviewCount': 1,
+            'score': 0.8,
+            'components': {
+              'skillMatch': 1,
+              'distanceScore': 0.8,
+              'ratingScore': 0.2,
+              'priceScore': 0.99,
+            },
+          },
+        ],
+      },
+    };
+    final row = RecommendationPage.parse(raw, 'job-1').rankings.single;
+    expect(row.score, 0.8);
+    expect(row.totalMinor, 50000);
+    expect(row.ratingLabel, '5.0 (1)');
+  });
+
   test('price helper rejects excess precision and component mismatch', () {
     expect(validBidTotal(bid(price: 500.01)), 50001);
     expect(validBidTotal(bid(price: 500.001)), isNull);

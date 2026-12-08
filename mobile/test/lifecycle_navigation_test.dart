@@ -200,6 +200,12 @@ void main() {
     final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
     expect(map.markers.map((m) => m.markerId.value), ['job']);
     expect(map.polylines, isEmpty);
+    status = 'disputed';
+    socket.fire('job:status_changed', {'jobId': 'job-1', 'status': 'disputed'});
+    await tester.pumpAndSettle();
+    expect(find.text('Job Disputed'), findsOneWidget);
+    expect(find.text('Waiting for dispute resolution'), findsOneWidget);
+    expect(find.text('Rate Mechanic'), findsNothing);
     status = 'completed';
     socket
         .fire('job:status_changed', {'jobId': 'job-1', 'status': 'completed'});

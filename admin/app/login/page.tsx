@@ -64,7 +64,7 @@ export default function LoginPage() {
 
         {/* Error */}
         {error && (
-          <div className="mb-5 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+          <div role="alert" className="mb-5 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
             {error}
           </div>
         )}
@@ -73,11 +73,12 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Email */}
           <div>
-            <label className="block text-xs text-[#94A3B8] uppercase tracking-wider mb-2 font-medium">
+            <label htmlFor="admin-email" className="block text-xs text-[#94A3B8] uppercase tracking-wider mb-2 font-medium">
               Email
             </label>
             <input
               type="email"
+              id="admin-email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@onraasta.com"
@@ -89,12 +90,13 @@ export default function LoginPage() {
 
           {/* Password */}
           <div>
-            <label className="block text-xs text-[#94A3B8] uppercase tracking-wider mb-2 font-medium">
+            <label htmlFor="admin-password" className="block text-xs text-[#94A3B8] uppercase tracking-wider mb-2 font-medium">
               Password
             </label>
             <div className="relative">
               <input
                 type={showPw ? 'text' : 'password'}
+                id="admin-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -106,7 +108,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white transition-colors"
-                tabIndex={-1}
+                aria-label={showPw ? 'Hide password' : 'Show password'}
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>

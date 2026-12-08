@@ -1,4 +1,6 @@
 import '../../services/auth_service.dart';
+import '../../services/api_service.dart';
+import '../../models/registration_challenge.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -47,15 +49,14 @@ class _LoginScreenState extends State<LoginScreen> {
       context.go(role == 'mechanic' ? '/mechanic-home' : '/user-home');
     } on DioException catch (e) {
       if (!mounted) return;
-      final statusCode = e.response?.statusCode;
-      final String message;
-
-      if (statusCode == 423 || statusCode == 429) {
-        message = 'Account locked. Try again in 30 minutes.';
-      } else {
-        message = e.response?.data?['message'] as String? ??
-            'Sign in failed. Please try again.';
+      final data = e.response?.data;
+      if (data is Map && data['code'] == 'REGISTRATION_UNVERIFIED') {
+        await _resumeVerification();
+        return;
       }
+      final message = data is Map && data['message'] is String
+          ? data['message'] as String
+          : 'Sign in failed. Please try again.';
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -71,6 +72,35 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _resumeVerification() async {
+    final phone = _phoneController.text.trim();
+    try {
+      final response = await ApiService.instance.dio.post(
+          '/auth/resume-registration',
+          data: {'phone': phone, 'password': _passwordController.text});
+      final challenge = RegistrationChallenge.fromResponse(response.data);
+      if (mounted) {
+        context.push('/otp', extra: {'phone': phone, 'challenge': challenge});
+      }
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      final seconds = error.response?.headers.value('retry-after');
+      final message = data is Map && data['message'] is String
+          ? data['message'] as String
+          : 'Unable to resume phone verification.';
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:
+                Text(seconds == null ? message : '$message ($seconds s)')));
+      }
+    } on FormatException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
     }
   }
 
@@ -170,7 +200,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: GestureDetector(
-                    onTap: () {}, // TODO: forgot password flow
+                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Password reset is unavailable. Phone verification can be resumed with your registration password.')),
+                    ),
                     child: Text(
                       'Forgot password?',
                       style: GoogleFonts.dmSans(

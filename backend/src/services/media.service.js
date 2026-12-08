@@ -9,6 +9,13 @@ const User = require('../models/User');
 
 const MAX_BYTES = 8 * 1024 * 1024;
 exports.upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 2, parts: 3 } }).single('file');
+const uploadDocument = multer({ storage: multer.memoryStorage(), limits: {
+  fileSize: 5 * 1024 * 1024, files: 1, fields: 2, parts: 3,
+} }).single('file');
+exports.uploadDocument = (req, res, next) => {
+  req.uploadLimitMiB = 5;
+  uploadDocument(req, res, next);
+};
 exports.validate = (file, pdf = false) => {
   if (!file?.buffer?.length || file.buffer.length > MAX_BYTES) throw fail(400, 'Choose a file up to 8 MB');
   const b = file.buffer;

@@ -1,3 +1,5 @@
+import '../../core/validation/account_validation.dart';
+import '../../models/registration_challenge.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,17 +65,16 @@ class _SignupScreenState extends State<SignupScreen> {
   // ── Register ───────────────────────────────────────────────────────────────
 
   Future<void> _handleRegister() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
     try {
-      await ApiService.instance.dio.post(
+      final response = await ApiService.instance.dio.post(
         '/auth/register',
         data: {
           'name': _nameController.text.trim(),
-          if (_emailController.text.trim().isNotEmpty)
-            'email': _emailController.text.trim(),
+          'email': _emailController.text.trim(),
           'phone': _phoneController.text.trim(),
           'password': _passwordController.text,
           'role': widget.role,
@@ -86,6 +87,7 @@ class _SignupScreenState extends State<SignupScreen> {
         extra: {
           'phone': _phoneController.text.trim(),
           'role': widget.role,
+          'challenge': RegistrationChallenge.fromResponse(response.data),
         },
       );
     } on DioException catch (e) {
@@ -99,6 +101,11 @@ class _SignupScreenState extends State<SignupScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -170,13 +177,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     color: AppColors.darkTextSecondary,
                     size: 20,
                   ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty)
-                      return 'Name is required';
-                    if (v.trim().length < 2)
-                      return 'Name must be at least 2 characters';
-                    return null;
-                  },
+                  validator: nameError,
                 ),
 
                 const SizedBox(height: 16),
@@ -191,7 +192,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
                 OnRaastaInput(
                   controller: _emailController,
-                  label: 'EMAIL (OPTIONAL)',
+                  label: 'EMAIL',
                   hint: 'ahmad@email.com',
                   prefixIcon: const Icon(
                     Icons.email_outlined,
@@ -199,6 +200,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     size: 20,
                   ),
                   keyboardType: TextInputType.emailAddress,
+                  validator: emailError,
                 ),
 
                 const SizedBox(height: 16),
@@ -227,12 +229,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                   ),
                   onChanged: (v) => setState(() => _passwordLength = v.length),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Password is required';
-                    if (v.length < 8)
-                      return 'Password must be at least 8 characters';
-                    return null;
-                  },
+                  validator: registrationPasswordError,
                 ),
 
                 const SizedBox(height: 8),
@@ -366,7 +363,9 @@ class _PhoneField extends StatelessWidget {
                 ),
                 validator: (v) {
                   if (v == null || v.isEmpty) return 'Phone is required';
-                  if (v.length != 10) return 'Must be exactly 10 digits';
+                  if (!RegExp(r'^3\d{9}$').hasMatch(v)) {
+                    return 'Enter a 10-digit mobile number after +92';
+                  }
                   return null;
                 },
               ),

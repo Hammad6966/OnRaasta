@@ -2,7 +2,7 @@ import logging
 from ipaddress import ip_address
 
 import anyio
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -11,6 +11,8 @@ from starlette.requests import ClientDisconnect
 
 from diagnosis_model import ModelBusy, ModelUnavailable
 from image_diagnosis import InvalidPhoto, MAX_FILE_BYTES, SOURCE
+from internal_access import require_internal
+from routers.estimate import CostRange
 
 router = APIRouter(prefix="/diagnose", tags=["diagnose"])
 LOGGER = logging.getLogger(__name__)
@@ -29,11 +31,6 @@ class TextDiagnoseRequest(BaseModel):
         return value
 
 
-class CostRange(BaseModel):
-    min_pkr: int
-    max_pkr: int
-
-
 class TextDiagnoseResponse(BaseModel):
     fault_class: str
     confidence: float
@@ -42,7 +39,7 @@ class TextDiagnoseResponse(BaseModel):
 
 
 @router.post(
-    "/text", response_model=TextDiagnoseResponse,
+    "/text", response_model=TextDiagnoseResponse, dependencies=[Depends(require_internal)],
     responses={413: {"description": "Body exceeds 32 KiB"},
                422: {"description": "Invalid breakdown description"},
                503: {"description": "Text diagnosis is busy or unavailable"}},
@@ -77,8 +74,8 @@ async def diagnose_text(request: Request) -> TextDiagnoseResponse:
     return TextDiagnoseResponse(
         fault_class=fault_class,
         confidence=confidence,
-        cost_range=CostRange(min_pkr=entry["min_pkr"], max_pkr=entry["max_pkr"]),
-        skill_required=entry["skill_required"],
+        cost_range=entry,
+        skill_required=entry.skill_required,
     )
 
 

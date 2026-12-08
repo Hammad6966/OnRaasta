@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../models/recommendation.dart';
 import '../../providers/recommendation_controller.dart';
 import '../../services/ai_service.dart';
@@ -37,7 +38,11 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
   List<BidModel> get _bids => _controller.bids;
   int _selectedTab = 0;
   bool _isAccepting = false;
-  static const _tabLabels = ['Recommended', 'Cheapest', 'Fastest'];
+  bool _requestExpired = false;
+  Timer? _requestDeadline;
+  DateTime? get _expiresAt =>
+      DateTime.tryParse(textValue(widget.job['expiresAt']) ?? '');
+  static const _tabLabels = ['Recommended', 'Cheapest', 'Fastest', 'Closest'];
 
   List<BidModel> get _sortedBids =>
       sortedOffers(_bids, _selectedTab, _recommendations.rankings);
@@ -54,10 +59,18 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
         jobId: objectId(widget.job['_id']) ?? '', load: _bidding.loadBids);
     _controller.addListener(_updated);
     SocketService().on('bid:new', _onBid);
+    SocketService().on('bid:changed', _onBidChanged);
     SocketService().on('job:status_changed', _onStatus);
     SocketService().on('bid:accepted', _onStatus);
     SocketService().on('connect', _onReconnect);
     _connectSocket();
+    _requestExpired = widget.job['closureReason'] == 'request_expired';
+    final expiresAt = _expiresAt;
+    if (expiresAt != null && !_requestExpired) {
+      final delay = expiresAt.difference(DateTime.now());
+      _requestDeadline =
+          Timer(delay.isNegative ? Duration.zero : delay, _refreshAll);
+    }
     _controller.refresh();
   }
 
@@ -72,7 +85,13 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
 
   Future<void> _refreshAll() async {
     await _controller.refresh();
-    if (mounted && _bids.any((b) => b.canAccept)) {
+    if (mounted && _expiresAt != null && !_requestExpired) {
+      try {
+        final expired = await _bidding.requestExpired(_controller.jobId);
+        if (mounted && expired) setState(() => _requestExpired = true);
+      } catch (_) {/* Bid data and retry remain available. */}
+    }
+    if (mounted && !_requestExpired && _bids.any((b) => b.canAccept)) {
       await _recommendations.refresh();
     }
   }
@@ -84,8 +103,25 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
 
   void _onReconnect(dynamic _) => _refreshAll();
   void _onBid(dynamic data) => _controller.receive(data);
+  void _onBidChanged(dynamic value) {
+    final data = objectMap(value);
+    if (objectId(data['jobId']) != _controller.jobId) return;
+    final id = objectId(data['bidId']);
+    for (final bid in _bids) {
+      if (bid.bidId == id &&
+          ['expired', 'withdrawn'].contains(data['status'])) {
+        _controller.receive({...data, 'mechanicId': bid.mechanicId});
+        break;
+      }
+    }
+    _onStatus(data);
+  }
+
   void _onStatus(dynamic data) {
     if (objectId(objectMap(data)['jobId']) == _controller.jobId) {
+      if (objectMap(data)['closureReason'] == 'request_expired' && mounted) {
+        setState(() => _requestExpired = true);
+      }
       _recommendations.invalidate();
       _refreshAll();
     }
@@ -101,7 +137,9 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
 
   @override
   void dispose() {
+    _requestDeadline?.cancel();
     SocketService().off('bid:new', _onBid);
+    SocketService().off('bid:changed', _onBidChanged);
     SocketService().off('job:status_changed', _onStatus);
     SocketService().off('bid:accepted', _onStatus);
     SocketService().off('connect', _onReconnect);
@@ -221,11 +259,11 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
           // ── Sort tabs ────────────────────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
+            child: Wrap(
               children: List.generate(_tabLabels.length, (i) {
                 final active = _selectedTab == i;
                 return Padding(
-                  padding: EdgeInsets.only(right: i < 2 ? 8.0 : 0.0),
+                  padding: const EdgeInsets.only(right: 8, bottom: 4),
                   child: GestureDetector(
                     onTap: () => setState(() => _selectedTab = i),
                     child: Container(
@@ -257,9 +295,19 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
               }),
             ),
           ),
+          if (textValue(widget.job['faultClass'] ??
+                  objectMap(widget.job['aiDiagnosis'])['fault_class'])
+              case final fault? when fault != 'unknown')
+            Chip(label: Text(fault.replaceAll('_', ' '))),
 
           // ── Bids list / empty state ──────────────────────────────────────────
-          if (_selectedTab == 0 && _bids.isNotEmpty)
+          if (_requestExpired)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child:
+                  Text('This request expired before a mechanic was assigned.'),
+            ),
+          if (!_requestExpired && _selectedTab == 0 && _bids.isNotEmpty)
             Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -272,7 +320,7 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
                               : _recommendations.error ??
                                   (_recommendations.rankings.isEmpty
                                       ? 'No eligible offers ranked. Offers shown in bid ID order.'
-                                      : 'Weighted recommendation rules: skill, straight-line distance, rating and price. Unranked offers follow in bid ID order.'),
+                                      : 'Ranked by skill, straight-line distance band, review-backed rating and bid price. Unranked offers follow in bid ID order.'),
                           style: TextStyle(
                               color: _recommendations.error == null
                                   ? AppColors.darkTextSecondary
@@ -303,18 +351,33 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                     itemCount: sorted.length,
-                    itemBuilder: (_, index) => _BidCard(
-                      bid: sorted[index],
-                      recommendation: ranked[sorted[index].bidId],
-                      explain: _selectedTab == 0,
-                      isAccepting: _isAccepting,
-                      initials: _initials(sorted[index].mechanicName),
-                      onAccept: sorted[index].canAccept ||
-                              sorted[index].status == 'accepted'
-                          ? () => _acceptBid(sorted[index])
-                          : null,
-                      onViewProfile: () => _viewProfile(sorted[index]),
-                    ),
+                    itemBuilder: (context, index) {
+                      final bid = sorted[index];
+                      final animate =
+                          bid.isNew && !MediaQuery.disableAnimationsOf(context);
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey(bid.bidId),
+                        tween: Tween(begin: animate ? 18 : 0, end: 0),
+                        duration: animate
+                            ? const Duration(milliseconds: 250)
+                            : Duration.zero,
+                        curve: Curves.easeOut,
+                        builder: (_, offset, child) => Transform.translate(
+                            offset: Offset(offset, 0), child: child),
+                        child: _BidCard(
+                          bid: bid,
+                          recommendation: ranked[bid.bidId],
+                          explain: _selectedTab == 0,
+                          isAccepting: _isAccepting,
+                          initials: _initials(bid.mechanicName),
+                          onAccept: !_requestExpired && bid.canAccept ||
+                                  bid.status == 'accepted'
+                              ? () => _acceptBid(bid)
+                              : null,
+                          onViewProfile: () => _viewProfile(bid),
+                        ),
+                      );
+                    },
                   ),
           ),
         ],
@@ -400,10 +463,7 @@ class _BidCard extends StatelessWidget {
                             color: AppColors.darkAccent, size: 14),
                         const SizedBox(width: 3),
                         Text(
-                          recommendation == null
-                              ? bid.ratingLabel
-                              : recommendation!.rating?.toStringAsFixed(1) ??
-                                  'Unrated',
+                          recommendation?.ratingLabel ?? bid.ratingLabel,
                           style: const TextStyle(
                             color: AppColors.darkTextSecondary,
                             fontFamily: 'DM Sans',
@@ -472,10 +532,14 @@ class _BidCard extends StatelessWidget {
             ],
           ),
 
+          if (bid.estimatedBookingAt case final estimate?)
+            Text('Estimated booking time: ${localBookingTime(estimate)}',
+                style: const TextStyle(
+                    color: AppColors.darkTextSecondary, fontSize: 12)),
           if (recommendation != null) ...[
             const SizedBox(height: 8),
             Text(
-                '${recommendation!.distanceKm.toStringAsFixed(2)} km straight-line (presence snapshot)',
+                'Within ${recommendation!.distanceKm.toStringAsFixed(1)} km straight-line (presence snapshot)',
                 style: const TextStyle(
                     color: AppColors.darkTextSecondary, fontSize: 12)),
             if (explain)

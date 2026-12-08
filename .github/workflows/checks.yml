@@ -1,0 +1,91 @@
+name: Repository checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            admin/package-lock.json
+      - name: Backend fixture tests
+        working-directory: backend
+        run: |
+          npm ci --no-audit --no-fund
+          find src -name '*.js' -print0 | xargs -0 -n 1 node --check
+          npm test
+      - name: Admin TypeScript and client tests
+        working-directory: admin
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install tsc --noEmit --incremental false
+          npx --no-install tsc --target ES2022 --module commonjs --esModuleInterop --skipLibCheck --outDir "$RUNNER_TEMP/admin-tests" test/admin-api.test.ts
+          node --test "$RUNNER_TEMP/admin-tests/test/admin-api.test.js"
+
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.2'
+          channel: stable
+          cache: true
+      - name: Resolve locked dependencies with a blank fixture asset
+        run: |
+          touch .env
+          flutter pub get --enforce-lockfile
+      - name: Analyze supported client workflows
+        run: flutter analyze --no-pub --no-fatal-infos lib/core/constants/api_constants.dart lib/models/bid_model.dart lib/models/job_request.dart lib/models/recommendation.dart lib/services/assignment_service.dart lib/providers/opportunity_controller.dart lib/features/mechanic/new_request_detail.dart lib/features/mechanic/submit_bid_screen.dart lib/features/user/mechanics_found_screen.dart lib/features/user/mechanic_profile_view.dart lib/features/user/rate_review_screen.dart lib/core/widgets/mechanic_reviews_panel.dart test/api_configuration_test.dart test/assignment_navigation_test.dart test/recommendation_test.dart test/review_test.dart
+      - name: Flutter fixture tests
+        run: flutter test --no-pub test/api_configuration_test.dart test/registration_rules_test.dart test/session_test.dart test/bidding_flow_test.dart test/assignment_navigation_test.dart test/lifecycle_navigation_test.dart test/recommendation_test.dart test/breakdown_handoff_test.dart test/job_dispute_test.dart test/job_files_test.dart test/review_test.dart test/obd_test.dart
+
+  ai-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ai-service/requirements.txt
+      - name: Test contracts without model artifacts
+        env:
+          ONRAASTA_TEST_REAL_MODELS: '0'
+          ONRAASTA_TEST_REAL_IMAGES: '0'
+          ONRAASTA_IMAGE_MODELS: ''
+        run: |
+          python -m pip install -r requirements.txt httpx==0.27.2
+          python -m unittest discover -s tests

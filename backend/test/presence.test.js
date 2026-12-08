@@ -140,16 +140,22 @@ test('nearby respects configured radius and live coordinates rather than persist
   Object.assign(f.data().Mechanic[1], { isOnline: true, lat:31, lng:74, documents:{cnic_front:'private'}, earnings:999 });
   const client = await connect(ids.mechanicUser); await online(client);
   const near = await request('/mechanics/nearby?lat=31.02&lng=74', ids.driver);
-  assert.equal(near.status,200); assert.equal(near.body.data.length,1);
-  assert.equal(near.body.data[0]._id,ids.mechanic);
-  assert.ok(near.body.data[0].distance > 2 && near.body.data[0].distance < 3);
-  assert.equal(near.body.data[0].serviceRadius,5);
-  for (const field of ['documents','earnings','passwordHash','token','socket']) assert.equal(field in near.body.data[0],false);
-  assert.equal((await request('/mechanics/nearby?lat=31.06&lng=74',ids.driver)).body.data.length,0);
+  assert.equal(near.status,200);
+  assert.deepEqual(near.body.data, { availableCount: 1 });
+  assert.equal((await request('/mechanics/nearby?lat=31.06&lng=74',ids.driver)).body.data.availableCount,0);
   f.data().Mechanic[0].serviceRadius=10;
-  assert.equal((await request('/mechanics/nearby?lat=31.06&lng=74',ids.driver)).body.data.length,1);
+  assert.equal((await request('/mechanics/nearby?lat=31.06&lng=74',ids.driver)).body.data.availableCount,1);
   await client.emit('mechanic:go_offline',{});
-  assert.equal((await request('/mechanics/nearby?lat=31&lng=74',ids.driver)).body.data.length,0);
+  assert.equal((await request('/mechanics/nearby?lat=31&lng=74',ids.driver)).body.data.availableCount,0);
+});
+test('nearby discovery is protected and cannot select a mechanic identifier', async () => {
+  const mechanic = await connect(ids.mechanicUser);
+  await online(mechanic);
+  const path = '/mechanics/nearby?lat=31&lng=74';
+  assert.equal((await request(path)).status, 401);
+  assert.equal((await request(path, ids.mechanicUser)).status, 403);
+  assert.equal((await request(path + '&mechanicId=' + ids.mechanic, ids.foreign)).status, 400);
+  assert.deepEqual((await request(path, ids.foreign)).body.data, { availableCount: 1 });
 });
 test('nearby rejects malformed driver coordinates', async () => {
   for (const query of ['lat=oops&lng=74','lat=91&lng=74','lat=0&lng=0','lat=31','lat=31&lng=74&extra=1']) {
@@ -187,6 +193,22 @@ test('closed or nonexistent jobs never dispatch and payload preserves saved IDs/
   f.data().Job[0].status='accepted';await sockets.broadcastJobToMechanics({jobId:ids.job});
   await sockets.broadcastJobToMechanics({jobId:ids.otherJob});assert.equal(sent.length,1);
 });
+test('job creation persists a corrected location and dispatches from that point', async t => {
+  for (const mechanic of f.data().Mechanic) mechanic.serviceRadius = 5;
+  const original = await connect(ids.mechanicUser), corrected = await connect(ids.otherMechanicUser);
+  await online(original);
+  await corrected.emit('mechanic:go_online', { lat: 32, lng: 74 });
+  const sent = [], route = io.to.bind(io);
+  t.mock.method(io, 'to', room => { sent.push(room); return route(room); });
+  const location = { lat: 32.001, lng: 74, address: ' Corrected bridge entrance ' };
+  const response = await fetch(`${base}/api/jobs`, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token(ids.driver)}` },
+    body: JSON.stringify({ description: 'Tyre damage', location }) });
+  assert.equal(response.status, 201);
+  const { data } = await response.json();
+  assert.deepEqual(f.data().Job.find(row => row._id === data._id).location, { ...location, address: 'Corrected bridge entrance' });
+  assert.deepEqual(sent, [corrected.socketId]);
+});
 test('expired presence leases are removed without database resets', async t => {
   const client=await connect(ids.mechanicUser);await online(client);
   const now=Date.now();t.mock.method(Date,'now',()=>now+presence.LEASE_MS+1);
@@ -204,4 +226,17 @@ test('open request recovery requires approved live presence and returns eligible
   assert.equal(result.status,200);assert.equal(result.body.data.length,1);
   assert.equal(result.body.data[0].jobId,ids.job);
   f.data().Job[0].status='completed';assert.equal((await request('/mechanics/requests',ids.mechanicUser)).body.data.length,0);
+});
+test('eligible mechanic gets a confirmed opportunity pin and a minimal vehicle projection', async () => {
+  f.data().Job[0].vehicleId = ids.vehicle;
+  Object.assign(f.data().Vehicle[0], { make: 'Fixture', model: 'Car', year: 2020, plate: 'PRIVATE-PLATE' });
+  const path = `/jobs/${ids.job}/opportunity?details=true`;
+  assert.equal((await request(path, ids.mechanicUser)).status, 403);
+  const client = await connect(ids.mechanicUser);
+  await online(client);
+  const detail = await request(path, ids.mechanicUser);
+  assert.equal(detail.status, 200);
+  assert.deepEqual(detail.body.data.request.vehicle, { make: 'Fixture', model: 'Car', year: 2020 });
+  assert.deepEqual(detail.body.data.request.location, { lat: 31, lng: 74 });
+  assert.equal(JSON.stringify(detail.body).includes('PRIVATE-PLATE'), false);
 });

@@ -1,4 +1,5 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/foundation.dart';
 
 class ApiConstants {
   ApiConstants._();
@@ -44,6 +45,9 @@ class ApiConstants {
   }
 
   static String get baseUrl {
+    if (kReleaseMode) {
+      return releaseBaseUrl(_server, _env('API_BASE_URL'));
+    }
     if (_server.isNotEmpty) return '${_url(_server).origin}/api';
     if (_runtimeHost != null) return 'http://$_runtimeHost:5000/api';
     final configured = _env('API_BASE_URL');
@@ -52,6 +56,18 @@ class ApiConstants {
     }
     // Android emulator development only; phones require explicit config.
     return 'http://10.0.2.2:5000/api';
+  }
+
+  @visibleForTesting
+  static String releaseBaseUrl(String define, String configured) {
+    final url = _url(define.isNotEmpty ? define : configured);
+    if (url.scheme != 'https') {
+      throw const FormatException(
+          'Release builds require an HTTPS backend URL.');
+    }
+    return define.isNotEmpty
+        ? '${url.origin}/api'
+        : url.toString().replaceFirst(RegExp(r'/$'), '');
   }
 
   // A single origin prevents API, refresh and socket identities diverging.

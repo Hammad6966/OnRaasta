@@ -16,6 +16,7 @@ import '../../core/widgets/onraasta_button.dart';
 import '../../services/ai_service.dart';
 import '../../services/api_service.dart';
 import '../../services/breakdown_speech_service.dart';
+import '../../services/job_files_service.dart';
 
 const _faultLabels = {
   'flat_tire': 'Flat tyre',
@@ -89,11 +90,16 @@ class AiDiagnosis {
 
 class ReportBreakdownScreen extends StatefulWidget {
   const ReportBreakdownScreen(
-      {super.key, this.speech, this.aiService, this.photoPicker});
+      {super.key,
+      this.speech,
+      this.aiService,
+      this.photoPicker,
+      this.jobFiles});
 
   final BreakdownSpeechService? speech;
   final AiService? aiService;
   final Future<File?> Function()? photoPicker;
+  final JobFilesService? jobFiles;
 
   @override
   State<ReportBreakdownScreen> createState() => _ReportBreakdownScreenState();
@@ -101,15 +107,20 @@ class ReportBreakdownScreen extends StatefulWidget {
 
 class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   final _descController = TextEditingController();
+  final _address = TextEditingController();
   Map<String, dynamic>? _vehicle;
   bool _loadingVehicles = false;
 
   GoogleMapController? _mapController;
   Position? _userPosition;
+  LatLng? _pin;
+  String? _gpsMessage;
+  bool _gettingGps = false;
   AiDiagnosis? _aiDiagnosis;
   bool _suggestionConfirmed = false;
   bool _diagnosisUnavailable = false;
   String? _manualFault;
+  Future<({int min, int max})?>? _selectedEstimate;
   final List<File?> _photos = [null, null, null];
   CancelToken? _photoRequest;
   bool _pickingPhoto = false;
@@ -119,6 +130,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   String? _photoError;
 
   bool _isSubmitting = false;
+  bool _sending = false;
 
   Timer? _debounce;
   CancelToken? _diagnosisRequest;
@@ -149,6 +161,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
     _photoRequest?.cancel();
     _descController.removeListener(_onDescChanged);
     _descController.dispose();
+    _address.dispose();
     _mapController?.dispose();
     super.dispose();
   }
@@ -156,22 +169,120 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   // ── Location ─────────────────────────────────────────────────────────────────
 
   Future<void> _getLocation() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) return;
-
+    if (_gettingGps || _isSubmitting) return;
+    setState(() => _gettingGps = true);
     try {
-      final pos = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
       if (!mounted) return;
-      setState(() => _userPosition = pos);
-      _mapController?.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(pos.latitude, pos.longitude), 15),
-      );
-    } catch (_) {}
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        setState(() => _gpsMessage =
+            'GPS permission unavailable. Set the pin manually or enable location permission in settings.');
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 12));
+      if (!mounted) return;
+      final point = coordinate(pos.latitude, pos.longitude);
+      if (point == null) throw const FormatException();
+      final firstFix = _pin == null && !_isSubmitting;
+      setState(() {
+        _userPosition = pos;
+        if (firstFix) _pin = point;
+        _gpsMessage = pos.accuracy.isFinite && pos.accuracy > 0
+            ? 'GPS accuracy ±${pos.accuracy.round()} m. Check the pin before submitting.'
+            : 'GPS accuracy unavailable. Check the pin before submitting.';
+      });
+      if (firstFix) _centerOn(point);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _gpsMessage =
+            'GPS unavailable. Enable location services, tap the map, or enter coordinates.');
+      }
+    } finally {
+      if (mounted) setState(() => _gettingGps = false);
+    }
+  }
+
+  void _centerOn(LatLng point) {
+    _mapController?.animateCamera(CameraUpdate.newLatLngZoom(point, 15));
+  }
+
+  void _setPin(LatLng point, {bool center = false}) {
+    if (_isSubmitting || coordinate(point.latitude, point.longitude) == null) {
+      return;
+    }
+    setState(() => _pin = point);
+    if (center) _centerOn(point);
+  }
+
+  static LatLng? coordinate(double? lat, double? lng) => lat != null &&
+          lng != null &&
+          lat.isFinite &&
+          lng.isFinite &&
+          lat.abs() <= 90 &&
+          lng.abs() <= 180
+      ? LatLng(lat, lng)
+      : null;
+
+  String _coordinates(LatLng point) =>
+      '${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}';
+
+  Future<void> _enterCoordinates() async {
+    final form = GlobalKey<FormState>();
+    double? lat, lng;
+    final point = await showDialog<LatLng>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Enter breakdown coordinates'),
+        content: Form(
+            key: form,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final latitude in [true, false])
+                TextFormField(
+                  decoration: InputDecoration(
+                      labelText: latitude ? 'Latitude' : 'Longitude'),
+                  initialValue:
+                      (latitude ? _pin?.latitude : _pin?.longitude)?.toString(),
+                  keyboardType: const TextInputType.numberWithOptions(
+                      signed: true, decimal: true),
+                  validator: (value) {
+                    final number = double.tryParse(value?.trim() ?? '');
+                    final maximum = latitude ? 90 : 180;
+                    return number == null ||
+                            !number.isFinite ||
+                            number.abs() > maximum
+                        ? 'Enter a number from -$maximum to $maximum.'
+                        : null;
+                  },
+                  onSaved: (value) {
+                    if (latitude) {
+                      lat = double.tryParse(value!.trim());
+                    } else {
+                      lng = double.tryParse(value!.trim());
+                    }
+                  },
+                ),
+            ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () {
+                if (!form.currentState!.validate()) return;
+                form.currentState!.save();
+                Navigator.pop(dialog, coordinate(lat, lng));
+              },
+              child: const Text('Set pin')),
+        ],
+      ),
+    );
+    if (mounted && point != null) _setPin(point, center: true);
   }
 
   // ── AI Diagnosis ─────────────────────────────────────────────────────────────
@@ -237,6 +348,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       _manualFault = choice == 'unknown' ? null : choice;
       _suggestionConfirmed = false;
       _photoConfirmed = false;
+      _selectedEstimate = choice == 'unknown'
+          ? null
+          : (widget.aiService ?? AiService.instance).repairEstimate(choice);
     });
   }
 
@@ -380,11 +494,13 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                           '${v['plate']}${v['isPrimary'] == true ? ' ? Primary' : ''}'),
                       onTap: () => Navigator.pop(c, v)),
               ]))));
-      if (mounted && epoch == AuthService.instance.epoch && selected != null)
+      if (mounted && epoch == AuthService.instance.epoch && selected != null) {
         setState(() => _vehicle = selected);
+      }
     } catch (e) {
-      if (mounted && epoch == AuthService.instance.epoch)
+      if (mounted && epoch == AuthService.instance.epoch) {
         _showSubmissionError(profileError(e));
+      }
     } finally {
       if (mounted) setState(() => _loadingVehicles = false);
     }
@@ -413,10 +529,44 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       return;
     }
 
+    final position = _pin;
+    if (position == null) {
+      _showSubmissionError(
+          'Set a breakdown location using GPS, the map, or coordinates.');
+      return;
+    }
+    final address = _address.text.trim();
+    if (RegExp(r'[<>\x00-\x1f\x7f]').hasMatch(address)) {
+      _showSubmissionError('Use plain text for the address or landmark.');
+      return;
+    }
+    final epoch = AuthService.instance.epoch;
     setState(() => _isSubmitting = true);
     try {
+      final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+                title: const Text('Confirm breakdown location'),
+                content: Text(address.isEmpty
+                    ? _coordinates(position)
+                    : '$address\n${_coordinates(position)}'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Adjust pin')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Confirm and find mechanics')),
+                ],
+              ));
+      if (!mounted ||
+          confirmed != true ||
+          AuthService.instance.epoch != epoch) {
+        return;
+      }
+      setState(() => _sending = true);
       final token = await AuthService.instance.getAccessToken();
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.epoch != epoch) return;
 
       if (token == null || token.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -426,23 +576,12 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         return;
       }
 
-      final position = _userPosition;
-      if (position == null ||
-          !position.latitude.isFinite ||
-          !position.longitude.isFinite ||
-          position.latitude.abs() > 90 ||
-          position.longitude.abs() > 180 ||
-          position.latitude == 0 && position.longitude == 0) {
-        _showSubmissionError(
-            'A current GPS location is required. Enable location services and permission, then retry GPS location.');
-        return;
-      }
       final response = await ApiService.instance.dio.post('/jobs', data: {
         'description': description,
         'location': {
           'lat': position.latitude,
           'lng': position.longitude,
-          'address': 'Current Location',
+          if (address.isNotEmpty) 'address': address,
         },
         'aiDiagnosis': selectedFault == null &&
                 _suggestionConfirmed &&
@@ -475,7 +614,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         return;
       }
 
-      context.push('/mechanics-found', extra: savedJob);
+      await _attachPhotos(jobId, epoch);
+      if (!mounted || AuthService.instance.epoch != epoch) return;
+      context.pushReplacement('/mechanics-found', extra: savedJob);
     } on DioException catch (e) {
       if (!mounted) return;
       _showSubmissionError(_submissionErrorMessage(e.response?.data));
@@ -483,7 +624,57 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       if (!mounted) return;
       _showSubmissionError('Failed to create job. Please try again.');
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _sending = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _attachPhotos(String jobId, int epoch) async {
+    var pending = [
+      for (var slot = 0; slot < _photos.length; slot++)
+        if (_photos[slot] != null) slot
+    ];
+    if (pending.isEmpty) return;
+    final service = widget.jobFiles ?? JobFilesService();
+    while (
+        pending.isNotEmpty && mounted && AuthService.instance.epoch == epoch) {
+      final failed = <int>[];
+      for (final slot in pending) {
+        if (!mounted || AuthService.instance.epoch != epoch) return;
+        try {
+          await service.upload(jobId, slot, _photos[slot]!);
+        } catch (_) {
+          failed.add(slot);
+        }
+      }
+      if (failed.isEmpty || !mounted || AuthService.instance.epoch != epoch) {
+        return;
+      }
+      setState(() => _sending = false);
+      final retry = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+                title: const Text('Request saved'),
+                content: Text(
+                    '${failed.length} optional photo(s) could not be confirmed. You can retry or continue to your request.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: const Text('Continue to request')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(dialog, true),
+                      child: const Text('Retry photos')),
+                ],
+              ));
+      if (retry != true || !mounted || AuthService.instance.epoch != epoch) {
+        return;
+      }
+      setState(() => _sending = true);
+      pending = failed;
     }
   }
 
@@ -505,9 +696,8 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
-    final mapCenter = _userPosition != null
-        ? LatLng(_userPosition!.latitude, _userPosition!.longitude)
-        : _islamabadFallback;
+    final selected = _pin;
+    final mapCenter = selected ?? _islamabadFallback;
 
     return Scaffold(
       backgroundColor: AppColors.darkBg,
@@ -519,28 +709,29 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
             child: GoogleMap(
               initialCameraPosition:
                   CameraPosition(target: mapCenter, zoom: 15),
-              myLocationEnabled: true,
+              myLocationEnabled: _userPosition != null,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               mapToolbarEnabled: false,
               compassEnabled: false,
-              markers: _userPosition != null
+              onTap: _isSubmitting ? null : _setPin,
+              markers: selected != null
                   ? {
                       Marker(
-                        markerId: const MarkerId('user'),
-                        position: mapCenter,
+                        markerId: const MarkerId('breakdown'),
+                        position: selected,
+                        draggable: !_isSubmitting,
+                        onDragEnd: _setPin,
                         icon: BitmapDescriptor.defaultMarkerWithHue(
                             BitmapDescriptor.hueAzure),
-                        infoWindow: const InfoWindow(title: 'You are here'),
+                        infoWindow:
+                            const InfoWindow(title: 'Breakdown location'),
                       ),
                     }
                   : {},
               onMapCreated: (controller) {
                 _mapController = controller;
-                if (_userPosition != null) {
-                  controller
-                      .animateCamera(CameraUpdate.newLatLngZoom(mapCenter, 15));
-                }
+                if (_pin != null) _centerOn(_pin!);
               },
             ),
           ),
@@ -583,7 +774,6 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 16),
 
                   // Description label
@@ -616,10 +806,38 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                             ? null
                             : () => setState(() => _vehicle = null),
                         child: const Text('Clear vehicle selection')),
-                  if (_userPosition == null)
+                  Text(selected == null
+                      ? 'Tap the map to set the breakdown pin.'
+                      : 'Breakdown pin: ${_coordinates(selected)}. Tap or drag to adjust.'),
+                  if (_gpsMessage != null) Text(_gpsMessage!),
+                  Wrap(children: [
                     TextButton(
-                        onPressed: _isSubmitting ? null : _getLocation,
-                        child: const Text('Retry GPS location')),
+                        onPressed:
+                            _isSubmitting || _gettingGps ? null : _getLocation,
+                        child: Text(_gettingGps
+                            ? 'Checking GPS…'
+                            : 'Retry GPS location')),
+                    if (_userPosition case final gps?)
+                      TextButton(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => _setPin(LatLng(gps.latitude, gps.longitude),
+                                center: true),
+                        child: const Text('Use GPS point'),
+                      ),
+                    TextButton(
+                      onPressed: _isSubmitting ? null : _enterCoordinates,
+                      child: const Text('Enter coordinates'),
+                    ),
+                  ]),
+                  TextField(
+                    key: const Key('breakdown-address'),
+                    controller: _address,
+                    enabled: !_isSubmitting,
+                    maxLength: 160,
+                    decoration: const InputDecoration(
+                        labelText: 'Address or landmark (optional)'),
+                  ),
                   // Description input + mic
                   Container(
                     decoration: BoxDecoration(
@@ -686,6 +904,20 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                           : 'Selected fault: ${_faultLabels[_manualFault]}'),
                     ),
                   ),
+                  if ((_manualFault != null || _photoConfirmed) &&
+                      _selectedEstimate != null)
+                    FutureBuilder<({int min, int max})?>(
+                      future: _selectedEstimate,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const Text('Loading indicative estimate…');
+                        }
+                        final range = snapshot.data;
+                        return Text(range == null
+                            ? 'Indicative estimate unavailable.'
+                            : 'Indicative estimate: PKR ${range.min} – ${range.max}. Your mechanic sets the quote.');
+                      },
+                    ),
 
                   const SizedBox(height: 16),
 
@@ -727,7 +959,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                     }),
                   ),
                   const Text(
-                      'Photo analysis is local to the development service. Photos are not attached to the job.'),
+                      'Photos are visible to you, your assigned mechanic, and authorized Admins for up to 14 days. Photo analysis is separate.'),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
@@ -757,6 +989,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                                   if (_photoConfirmed) {
                                     _suggestionConfirmed = false;
                                     _manualFault = null;
+                                    _selectedEstimate =
+                                        (widget.aiService ?? AiService.instance)
+                                            .repairEstimate('flat_tire');
                                   }
                                 }),
                         child: Text(_photoConfirmed
@@ -770,7 +1005,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                   // Submit button
                   OnRaastaButton(
                     label: 'Find Mechanics →',
-                    isLoading: _isSubmitting,
+                    isLoading: _sending,
                     onPressed: _handleFindMechanics,
                   ),
 
@@ -855,7 +1090,7 @@ class _AiDiagnosisChip extends StatelessWidget {
           const SizedBox(height: 4),
           // Cost range
           Text(
-            'Estimated cost: PKR ${diagnosis.costMin} – ${diagnosis.costMax}',
+            'Indicative estimate: PKR ${diagnosis.costMin} – ${diagnosis.costMax}. Your mechanic sets the quote.',
             style: const TextStyle(
               color: AppColors.darkAccent,
               fontFamily: 'DM Sans',
@@ -899,21 +1134,34 @@ class _FilledPhotoSlot extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.file(file, fit: BoxFit.cover),
+          GestureDetector(
+            onTap: () => showDialog<void>(
+                context: context,
+                builder: (dialog) => AlertDialog(
+                      title: const Text('Photo preview'),
+                      content: Image.file(file,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) =>
+                              const Text('Photo preview unavailable.')),
+                      actions: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(dialog),
+                            child: const Text('Close'))
+                      ],
+                    )),
+            child: Image.file(file,
+                fit: BoxFit.cover,
+                semanticLabel: 'Selected breakdown photo',
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.broken_image_outlined)),
+          ),
           Positioned(
             top: 4,
             right: 4,
-            child: GestureDetector(
-              onTap: onRemove,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(Icons.close, color: Colors.white, size: 14),
-              ),
+            child: IconButton.filledTonal(
+              onPressed: onRemove,
+              tooltip: 'Remove selected photo',
+              icon: const Icon(Icons.close, size: 16),
             ),
           ),
         ],

@@ -138,6 +138,28 @@ test('owner/assigned mechanic/admin recover latest; foreign participants cannot 
   for(const id of [ids.foreign,ids.otherMechanicUser])assert.equal((await request(`/jobs/${ids.job}/location`,id)).status,403);
   assert.equal((await request(`/jobs/${ids.job}/location`,null)).status,401);
 });
+test('job, assignment and nested bid responses cannot expose mechanic tracking or legacy coordinates',async()=>{
+  assigned('en_route'); await tracking.publish(actor,input(),null);
+  const mechanic = { ...f.data().Mechanic[0], lat: 32.67891, lng: 74.12345,
+    userId: { _id: ids.mechanicUser, name: 'Fixture', location: { lat: 32.67891, lng: 74.12345 } } };
+  f.data().Bid.push({ _id: ids.otherBid, jobId: ids.job, mechanicId: mechanic, labourCost: 600, totalCost: 600 });
+  const bids = await request(`/bids?jobId=${ids.job}`,ids.driver);
+  assert.equal(bids.status,200);
+  const nested = bids.body.data.find(row => row._id === ids.otherBid).mechanicId;
+  assert.equal(nested._id,ids.mechanic);
+  assert.equal(nested.userId._id,ids.mechanicUser);
+  assert.doesNotMatch(JSON.stringify(nested),/"(?:lat|lng|location)"/);
+  for (const path of [`/jobs/${ids.job}`, `/jobs/${ids.job}/assignment`]) {
+    const result = await request(path,ids.driver);
+    assert.equal(result.status,200);
+    assert.equal(JSON.stringify(result.body).includes('latestMechanicLocation'),false);
+    assert.equal((await request(path,ids.foreign)).status,403);
+  }
+  f.data().Job.push({_id:ids.otherJob,userId:ids.foreign,mechanicId:ids.otherMechanic,
+    status:'en_route',acceptedBidId:ids.otherBid});
+  assert.equal((await request(`/jobs/${ids.otherJob}/location`,ids.driver)).status,403);
+  assert.equal((await request(`/jobs/${ids.otherJob}/location`,ids.mechanicUser)).status,403);
+});
 test('stale snapshots are explicitly stale and expired snapshots are hidden and scrubbed without deleting Jobs',async()=>{
   assigned('en_route');await tracking.publish(actor,input(),null);tracking.clearCache();
   const point=f.data().Job[0].latestMechanicLocation;point.observedAt=new Date(Date.now()-90000);point.receivedAt=new Date(Date.now()-90000);

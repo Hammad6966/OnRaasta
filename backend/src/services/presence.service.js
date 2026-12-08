@@ -1,4 +1,4 @@
-const { authenticateAccessToken, approvedMechanic, sameId } = require('./access.service');
+const { authenticateAccessToken, approvedMechanic, sameId, verifiedForNewWork } = require('./access.service');
 const { coordinates } = require('../middleware/request-validation');
 const fail = require('../utils/http-error');
 
@@ -45,6 +45,7 @@ function checkIdentity(data, mechanic) {
 }
 async function online(socket, user, data) {
   const mechanic = await approvedMechanic(user);
+  if (!verifiedForNewWork(mechanic)) throw fail(403, 'Verify your mechanic documents before going online');
   checkIdentity(data, mechanic);
   if (!validCoordinates(data)) throw fail(400, 'Valid current GPS coordinates are required');
   const serviceRadius = radius(mechanic);
@@ -77,6 +78,7 @@ async function offline(socket, user, data) {
 }
 async function update(socket, user, data) {
   const mechanic = await approvedMechanic(user);
+  if (!verifiedForNewWork(mechanic)) throw fail(403, 'Verify your mechanic documents before going online');
   checkIdentity(data, mechanic);
   if (!validCoordinates(data)) throw fail(400, 'Valid current GPS coordinates are required');
   const entry = entries.get(String(mechanic._id));
@@ -92,6 +94,7 @@ async function eligibleEntries() {
       if (!entry.socket.connected || Date.now() - entry.updatedAt >= LEASE_MS) throw fail(409, 'Presence expired');
       const user = await authenticateAccessToken(entry.token);
       const mechanic = await approvedMechanic(user);
+      if (!verifiedForNewWork(mechanic)) throw fail(403, 'Mechanic document verification is required');
       if (!sameId(mechanic._id, entry.mechanicId)) throw fail(403, 'Invalid presence');
       entry.serviceRadius = radius(mechanic);
       if (entries.get(entry.mechanicId) === entry) eligible.push({ entry, mechanic, user });

@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
-import { ADMIN_API, adminRequest, browserClient } from '../../lib/admin-api';
+import { adminRequest } from '../../lib/admin-api';
+import { useAdminSos } from '../../lib/use-admin-sos';
 
 type AlertStatus = 'active' | 'cancelled' | 'resolved';
 type Alert = {
@@ -34,7 +34,6 @@ export default function SosPage() {
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [live, setLive] = useState(false);
   const [selected, setSelected] = useState<Alert | null>(null);
   const [opening, setOpening] = useState(false);
   const [reason, setReason] = useState('');
@@ -87,32 +86,11 @@ export default function SosPage() {
     }
   }, []);
 
+  const refreshAlerts = useCallback(() => { void load(undefined, true); }, [load]);
+  const live = useAdminSos(refreshAlerts);
   useEffect(() => {
     void load();
-    const token = browserClient().token();
-    if (!token) return;
-    const socket = io(`${new URL(ADMIN_API, window.location.href).origin}/admin`, {
-      auth: { token }, transports: ['websocket'],
-    });
-    let debounce: ReturnType<typeof setTimeout> | undefined;
-    const invalidate = () => {
-      clearTimeout(debounce);
-      debounce = setTimeout(() => void load(undefined, true), 300);
-    };
-    socket.on('connect', () => { setLive(true); invalidate(); });
-    socket.on('disconnect', () => setLive(false));
-    socket.on('connect_error', () => setLive(false));
-    socket.on('sos:changed', invalidate);
-    const fallback = setInterval(() => {
-      if (!document.hidden && !socket.connected) void load(undefined, true);
-    }, 30000);
-    return () => {
-      clearTimeout(debounce);
-      clearInterval(fallback);
-      socket.removeAllListeners();
-      socket.disconnect();
-      listRequest.current?.abort();
-    };
+    return () => listRequest.current?.abort();
   }, [load]);
 
   useEffect(() => () => detailRequest.current?.abort(), []);
@@ -131,6 +109,7 @@ export default function SosPage() {
 
   async function resolveAlert() {
     if (!selected || selected.status !== 'active' || resolving || reason.trim().length < 3) return;
+    if (!window.confirm('Resolve this SOS report and record the reason?')) return;
     setResolving(true);
     setDetailError('');
     try {

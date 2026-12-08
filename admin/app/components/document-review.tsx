@@ -33,6 +33,9 @@ export default function DocumentReview({ mechanicId, onReviewed }: { mechanicId:
   }
   async function decide(action: string) {
     if (!data || busy.current || reason.trim().length < 3) return;
+    if (!window.confirm(action === 'verified'
+      ? 'Verify the submitted documents and record this review?'
+      : 'Reject the submitted documents and record this reason?')) return;
     busy.current = true; setSaving(true); setError('');
     const seq = generation.current;
     try {

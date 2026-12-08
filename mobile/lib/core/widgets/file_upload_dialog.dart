@@ -13,18 +13,24 @@ typedef UploadFile = Future<void> Function(
 Future<bool?> showFileUpload(BuildContext context,
         {required String title,
         required UploadFile upload,
+        int maxMiB = 8,
         bool pdf = false}) =>
     showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _UploadDialog(title: title, upload: upload, pdf: pdf));
+        builder: (_) => _UploadDialog(
+            title: title, upload: upload, pdf: pdf, maxMiB: maxMiB));
 
 class _UploadDialog extends StatefulWidget {
   const _UploadDialog(
-      {required this.title, required this.upload, required this.pdf});
+      {required this.title,
+      required this.upload,
+      required this.pdf,
+      required this.maxMiB});
   final String title;
   final UploadFile upload;
   final bool pdf;
+  final int maxMiB;
   @override
   State<_UploadDialog> createState() => _UploadDialogState();
 }
@@ -44,8 +50,9 @@ class _UploadDialogState extends State<_UploadDialog> {
         final chosen = await FilePicker.pickFiles(
             type: FileType.custom, allowedExtensions: ['pdf']);
         final selected = chosen?.files.single;
-        if (selected != null && selected.size > 8 * 1024 * 1024) {
-          if (mounted) setState(() => error = 'Choose a file up to 8 MB.');
+        if (selected != null && selected.size > widget.maxMiB * 1024 * 1024) {
+          if (mounted)
+            setState(() => error = 'Choose a file up to ${widget.maxMiB} MiB.');
           return;
         }
         if (selected?.path != null)
@@ -63,9 +70,9 @@ class _UploadDialogState extends State<_UploadDialog> {
       }
       if (!mounted || data == null) return;
       final type = uploadMime(data, pdf: widget.pdf);
-      if (type == null) {
+      if (type == null || data.length > widget.maxMiB * 1024 * 1024) {
         setState(() => error =
-            'Choose a JPG, PNG or WebP${widget.pdf ? ' or PDF' : ''} up to 8 MB.');
+            'Choose a JPG, PNG or WebP${widget.pdf ? ' or PDF' : ''} up to ${widget.maxMiB} MiB.');
         return;
       }
       setState(() {

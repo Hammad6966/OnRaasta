@@ -1,5 +1,6 @@
 import '../../services/auth_service.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -10,12 +11,13 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../services/api_service.dart';
+import '../../models/registration_challenge.dart';
 
 class OtpScreen extends StatefulWidget {
   final String phone;
-  final String role;
+  final RegistrationChallenge challenge;
 
-  const OtpScreen({super.key, required this.phone, required this.role});
+  const OtpScreen({super.key, required this.phone, required this.challenge});
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
@@ -27,15 +29,23 @@ class _OtpScreenState extends State<OtpScreen> {
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
 
   bool _isLoading = false;
-  int _resendSeconds = 60;
+  late RegistrationChallenge _challenge = widget.challenge;
+  DateTime? _retryAfter;
+  bool _unusable = false;
+  int _invalidAttempts = 0;
   Timer? _timer;
+  int _secondsUntil(DateTime date) => math.max(
+      0, (date.difference(DateTime.now()).inMilliseconds / 1000).ceil());
+  int get _resendSeconds => math.max(_secondsUntil(_challenge.resendAt),
+      _retryAfter == null ? 0 : _secondsUntil(_retryAfter!));
+  int get _expirySeconds => _secondsUntil(_challenge.expiresAt);
 
   // ── Lifecycle ────────────────────────────────────────────────────────────────
 
   @override
   void initState() {
     super.initState();
-    _startTimer();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
   @override
@@ -52,18 +62,6 @@ class _OtpScreenState extends State<OtpScreen> {
 
   // ── Timer ────────────────────────────────────────────────────────────────────
 
-  void _startTimer() {
-    _timer?.cancel();
-    setState(() => _resendSeconds = 60);
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (_resendSeconds <= 0) {
-        t.cancel();
-      } else {
-        setState(() => _resendSeconds--);
-      }
-    });
-  }
-
   // ── OTP input logic ───────────────────────────────────────────────────────────
 
   void _onOtpChanged(String value, int index) {
@@ -79,12 +77,17 @@ class _OtpScreenState extends State<OtpScreen> {
 
   Future<void> _handleVerify() async {
     final otp = _controllers.map((c) => c.text).join();
-    if (_isLoading || otp.length < 6) return;
+    if (_isLoading || otp.length != 6 || _expirySeconds == 0 || _unusable) {
+      return;
+    }
 
     setState(() => _isLoading = true);
     try {
-      final user = await AuthService.instance.authenticate(
-          '/auth/verify-otp', {'phone': widget.phone, 'otp': otp});
+      final user = await AuthService.instance.authenticate('/auth/verify-otp', {
+        'phone': widget.phone,
+        'otp': otp,
+        'registrationToken': _challenge.token
+      });
       if (!mounted) return;
       final role = user['role'] as String;
       context.go(role == 'mechanic' ? '/mechanic-home' : '/user-home');
@@ -97,7 +100,11 @@ class _OtpScreenState extends State<OtpScreen> {
         c.clear();
       }
       _focusNodes[0].requestFocus();
-      setState(() {});
+      setState(() {
+        final status = e.response?.statusCode;
+        if (status == 400) _invalidAttempts++;
+        if (status == 410 || status == 429) _unusable = true;
+      });
     } on SessionFailure catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -111,17 +118,42 @@ class _OtpScreenState extends State<OtpScreen> {
   // ── Resend ───────────────────────────────────────────────────────────────────
 
   Future<void> _resendOtp() async {
+    if (_isLoading || _resendSeconds > 0) return;
+    setState(() => _isLoading = true);
     try {
-      await ApiService.instance.dio
-          .post('/auth/resend-otp', data: {'phone': widget.phone});
-      _startTimer();
+      final response = await ApiService.instance.dio.post('/auth/resend-otp',
+          data: {'phone': widget.phone, 'registrationToken': _challenge.token});
+      final challenge = RegistrationChallenge.fromResponse(response.data);
       if (!mounted) return;
-      _showSnackBar('OTP resent successfully', isError: false);
+      setState(() {
+        _challenge = challenge;
+        _retryAfter = null;
+        _unusable = false;
+        for (final controller in _controllers) {
+          controller.clear();
+        }
+      });
+      _focusNodes[0].requestFocus();
+      _showSnackBar(
+          challenge.localOnly
+              ? 'Development verification restarted.'
+              : 'A new code was requested.',
+          isError: false);
     } on DioException catch (e) {
       if (!mounted) return;
+      final seconds =
+          int.tryParse(e.response?.headers.value('retry-after') ?? '');
+      if (seconds != null && seconds > 0) {
+        setState(
+            () => _retryAfter = DateTime.now().add(Duration(seconds: seconds)));
+      }
       final message =
           e.response?.data?['message'] as String? ?? 'Failed to resend OTP.';
       _showSnackBar(message, isError: true);
+    } on FormatException catch (e) {
+      if (mounted) _showSnackBar(e.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -230,7 +262,9 @@ class _OtpScreenState extends State<OtpScreen> {
               const SizedBox(height: 8),
 
               Text(
-                'Enter the 6-digit code sent to',
+                _challenge.localOnly
+                    ? 'Enter the development code. No SMS is sent.'
+                    : 'Enter the 6-digit code requested for',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
                   color: AppColors.darkTextSecondary,
@@ -247,21 +281,39 @@ class _OtpScreenState extends State<OtpScreen> {
               const SizedBox(height: 40),
 
               // OTP boxes
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                    6,
-                    (i) => Padding(
-                          padding: EdgeInsets.only(right: i < 5 ? 8.0 : 0.0),
-                          child: _buildOtpBox(i),
-                        )),
+              TweenAnimationBuilder<double>(
+                key: ValueKey(_invalidAttempts),
+                tween: Tween(begin: 0, end: _invalidAttempts == 0 ? 0 : 1),
+                duration: const Duration(milliseconds: 300),
+                builder: (_, fraction, child) => Transform.translate(
+                  offset: Offset(
+                      math.sin(fraction * math.pi * 6) * (1 - fraction) * 10,
+                      0),
+                  child: child,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(
+                      6,
+                      (i) => Padding(
+                            padding: EdgeInsets.only(right: i < 5 ? 8.0 : 0.0),
+                            child: _buildOtpBox(i),
+                          )),
+                ),
               ),
+              const SizedBox(height: 12),
+              Text(_expirySeconds == 0
+                  ? 'Code expired'
+                  : _unusable
+                      ? 'Request a new code to continue'
+                      : 'Code expires in ${_expirySeconds ~/ 60}:${(_expirySeconds % 60).toString().padLeft(2, '0')}'),
 
               const SizedBox(height: 40),
 
               OnRaastaButton(
                 label: 'Verify OTP →',
                 isLoading: _isLoading,
+                isDisabled: _expirySeconds == 0 || _unusable,
                 onPressed: _handleVerify,
               ),
 
@@ -288,7 +340,7 @@ class _OtpScreenState extends State<OtpScreen> {
                     )
                   else
                     GestureDetector(
-                      onTap: _resendOtp,
+                      onTap: _isLoading ? null : _resendOtp,
                       child: Text(
                         'Resend OTP',
                         style: GoogleFonts.dmSans(

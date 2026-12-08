@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { formatMinor } from '../lib/admin-format';
 import { createAdminClient, expiresAt, AdminApiError } from '../lib/admin-api';
 function jwt(role = 'admin', exp = 2000000000) { return 'header.' + btoa(JSON.stringify({ role, exp, tokenUse: 'access' })) + '.signature'; }
 function fixture(send: typeof fetch) {
@@ -44,6 +45,21 @@ for (const status of [400, 404, 409, 503]) test(`HTTP ${status} remains a recove
 test('network failure preserves session and does not automatically repeat mutations', async () => {
   let called = 0; const f = fixture(async () => { called++; throw new Error('Network unavailable'); });
   await assert.rejects(f.client.request('/users/id/status', { method: 'PATCH' })); assert.equal(called, 1); assert.equal(f.values.has('admin_token'), true);
+});
+test('non-JSON and null responses are explicit recoverable errors', async () => {
+  const html = fixture(async () => new Response('<html>Unavailable</html>', { status: 502 }));
+  await assert.rejects(html.client.request('/jobs'), (e: AdminApiError) =>
+    e.status === 502 && e.message.includes('unreadable'));
+  assert.equal(html.redirects(), 0);
+  const empty = fixture(async () => Response.json(null));
+  await assert.rejects(empty.client.request('/stats'), AdminApiError);
+});
+test('financial display preserves actual zero and exact paisa while flagging unavailable values', () => {
+  assert.equal(formatMinor('0'), 'PKR 0.00');
+  assert.equal(formatMinor(7502), 'PKR 75.02');
+  assert.equal(formatMinor(undefined), 'Unavailable');
+  assert.equal(formatMinor('unverified'), 'Unavailable');
+  assert.equal(formatMinor('9007199254740993').endsWith('.93'), true);
 });
 test('late response from an old login cannot clear or populate a new session', async () => {
   let resolve!: (value: Response) => void;

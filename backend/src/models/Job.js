@@ -22,7 +22,7 @@ const jobSchema = new mongoose.Schema(
       type: String,
       enum: [
         'pending', 'bidding', 'accepted',
-        'en_route', 'arrived', 'in_progress',
+        'en_route', 'arrived', 'in_progress', 'disputed',
         'completed', 'cancelled',
       ],
       default: 'pending',
@@ -43,6 +43,7 @@ const jobSchema = new mongoose.Schema(
     },
     photos: {
       type: [String],
+      select: false, // Legacy URL field. Job photo reads use private attachment records.
       validate: {
         validator: (arr) => arr.length <= 3,
         message: 'Maximum 3 photos allowed',
@@ -50,6 +51,10 @@ const jobSchema = new mongoose.Schema(
     },
     vehicleId:     { type: mongoose.Schema.Types.ObjectId, ref: 'Vehicle' },
     acceptedBidId: { type: mongoose.Schema.Types.ObjectId, ref: 'Bid' },
+    expiresAt: Date,
+    disputeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Dispute' },
+    closureReason: { type: String, enum: ['request_expired', 'dispute_resolved'] },
+    dismissedMechanics: { type: [mongoose.Schema.Types.ObjectId], select: false, default: undefined },
     finalCost:     { type: Number }, // Legacy optional field, not a confirmed adjustment.
     agreedPricing: { type: agreedSchema, default: undefined },
     accounting: { type: accountingSchema, default: undefined },
@@ -57,6 +62,7 @@ const jobSchema = new mongoose.Schema(
     statusChangedAt: { type: Date },
     enRouteAt: { type: Date },
     arrivedAt: { type: Date },
+    arrivalVerification: { type: String, enum: ['gps_proximity', 'manual_override'] },
     startedAt: { type: Date },
     completedAt: { type: Date },
     cancelledAt: { type: Date },
@@ -72,6 +78,7 @@ const jobSchema = new mongoose.Schema(
         validate: v => v.length <= 3 && new Set(v).size === v.length },
       comment:   { type: String, maxlength: 300 },
       createdAt: { type: Date },
+      isFlagged: Boolean,
     },
   },
   { timestamps: true },
@@ -79,4 +86,7 @@ const jobSchema = new mongoose.Schema(
 
 jobSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 jobSchema.index({ mechanicId: 1, status: 1, completedAt: -1 });
+jobSchema.index({ status: 1, expiresAt: 1 });
+jobSchema.index({ createdAt: -1 });
+jobSchema.index({ startedAt: -1 }, { sparse: true });
 module.exports = mongoose.model('Job', jobSchema);

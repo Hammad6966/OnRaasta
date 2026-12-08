@@ -88,8 +88,12 @@ test('committed assignment preserves distinct IDs, component prices, ETA and saf
 });
 test('safe projection excludes documents, passwords, OTP, tokens and unrelated account fields',async()=>{
   seed(); Object.assign(f.data().Mechanic[0],{documents:['PRIVATE'],earnings:999,lat:31,lng:74});
+  f.data().Mechanic[0].verification = { status: 'verified', reviewedAt: new Date(),
+    files: [{ kind: 'cnic_front', fileId: 'PRIVATE_DOC' }, { kind: 'cnic_back', fileId: 'PRIVATE_DOC' }] };
   Object.assign(f.data().User[0],{refreshToken:'PRIVATE',otp:'PRIVATE',emergencyContacts:['PRIVATE']});
-  await accept(); const text=JSON.stringify((await detail(ids.driver)).body);
+  await accept(); const view = (await detail(ids.driver)).body;
+  assert.equal(view.data.bid.mechanicId.cnicStatus, 'verified');
+  const text=JSON.stringify(view);
   for(const field of ['PRIVATE','passwordHash','refreshToken','otp','documents','earnings','emergencyContacts']) assert.equal(text.includes(field),false);
 });
 test('HTTP recovery is authenticated, owner scoped and assigned-approved-mechanic scoped',async()=>{

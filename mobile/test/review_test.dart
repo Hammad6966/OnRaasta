@@ -339,12 +339,17 @@ void main() {
     }, controller: c)));
     await tester.pumpAndSettle();
     expect(find.text('Ali Khan'), findsOneWidget);
+    expect(find.text('Completed service'), findsOneWidget);
+    expect(find.text('Agreed total: PKR 1100.75'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.star_border_rounded).last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Keep my comments');
     await tester.pump();
     await tester.ensureVisible(find.text('Submit Review'));
     await tester.tap(find.text('Submit Review'));
+    await tester.pumpAndSettle();
+    expect(s.posts, 0);
+    await tester.tap(find.text('Confirm review'));
     await tester.pumpAndSettle();
     expect(s.posts, 1);
     expect(find.text('Keep my comments'), findsOneWidget);
@@ -406,7 +411,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     dio.close();
   });
-  testWidgets('server confirmed success returns to existing driver home',
+  testWidgets(
+      'review confirmation can be cancelled and shows saved success before home',
       (tester) async {
     final s = FakeReviews();
     final f = form(s);
@@ -427,6 +433,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Submit Review'));
     await tester.tap(find.text('Submit Review'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit review'));
+    await tester.pumpAndSettle();
+    expect(s.posts, 0);
+    await tester.tap(find.text('Submit Review'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm review'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review confirmation'), findsOneWidget);
+    expect(find.text('Driver home'), findsNothing);
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Driver home'), findsOneWidget);
     expect(s.posts, 1);

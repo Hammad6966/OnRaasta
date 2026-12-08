@@ -10,6 +10,14 @@ On-demand roadside assistance platform connecting stranded drivers with nearby m
 | Backend    | Node.js, Express, MongoDB, Socket.IO, Twilio    |
 | AI Service | Python, FastAPI, Uvicorn                        |
 
+## Location privacy and authenticated AI
+
+Driver discovery returns only a count. Assigned-job tracking controls access to exact mechanic positions. Mobile text diagnosis and estimates use the authenticated Node API, with a separate internal key for the FastAPI hop. [Access policy and local/Northflank setup](docs/location-privacy-and-ai-boundary.md)
+
+## Registration and job deadlines
+
+Registration uses server-controlled, single-use verification challenges. Arrival uses a fresh assignment-scoped GPS fix, and configurable job and bid deadlines are enforced by the backend. [Verification and lifecycle configuration](docs/registration-and-job-lifecycle.md)
+
 ## Android push notifications
 
 Place the Firebase Android configuration for `com.example.onraasta` at
@@ -112,6 +120,10 @@ devices. Available English and Urdu options depend on the speech service and
 its language packs. Manual entry remains available, including Roman Urdu.
 OnRaasta stores no raw audio. Only the accepted description text can reach
 the existing AI diagnosis service. [Android speech recognition](https://developer.android.com/reference/android/speech/SpeechRecognizer)
+## OBD-II diagnostics
+
+Drivers can open **Profile → Settings → OBD-II diagnostics** to read vehicle data from a compatible BLE ELM327 adapter. Readings stay on the device. See the [OBD-II integration and verification guide](docs/obd-ii.md).
+
 ## Trained text diagnosis
 
 The AI service includes local CPU-only inference for the trained multilingual

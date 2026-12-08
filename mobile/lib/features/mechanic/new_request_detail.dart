@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/bid_model.dart';
 import '../../providers/opportunity_controller.dart';
 import '../../services/assignment_service.dart';
+import '../../services/mechanic_service.dart';
 import '../../services/socket_service.dart';
 import '../../core/widgets/opportunity_banner.dart';
 import '../../models/job_request.dart';
@@ -21,19 +23,37 @@ class NewRequestDetailScreen extends StatefulWidget {
 class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
   Map<String, dynamic> get job => widget.job;
   late final OpportunityController _opportunity;
+  bool _declining = false;
   @override
   void initState() {
     super.initState();
     _opportunity = OpportunityController(
         jobId: objectId(job['_id'] ?? job['jobId']) ?? '',
         socket: SocketService(),
-        load: AssignmentService.instance.isOpen);
+        loadDetails: (id) =>
+            AssignmentService.instance.opportunity(id, details: true));
     _opportunity.addListener(_changed);
     _opportunity.refresh();
   }
 
   void _changed() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _decline() async {
+    setState(() => _declining = true);
+    try {
+      await MechanicService.instance.declineRequest(_opportunity.jobId);
+      if (mounted) context.pop();
+    } on SocketFailure catch (error) {
+      if (mounted) {
+        if (error.status == 409) _opportunity.close();
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _declining = false);
+    }
   }
 
   @override
@@ -45,8 +65,22 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final request = JobRequest.fromJson(job);
+    final detail = _opportunity.canBid ? _opportunity.request : null;
+    final request = JobRequest.fromJson(detail ?? job);
     final ai = request.aiDiagnosis;
+    final location = objectMap(detail?['location']);
+    final lat = finiteNumber(location['lat']),
+        lng = finiteNumber(location['lng']);
+    final pin =
+        lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180
+            ? LatLng(lat, lng)
+            : null;
+    final vehicle = objectMap(detail?['vehicle']);
+    final vehicleLabel = [
+      if (textValue(vehicle['make']) case final make?) make,
+      if (textValue(vehicle['model']) case final model?) model,
+      if (vehicle['year'] is int) '${vehicle['year']}',
+    ].join(' ');
 
     return Scaffold(
       backgroundColor: AppColors.darkBg,
@@ -129,8 +163,10 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            (job['location'] as Map?)?['address'] as String? ??
-                                'Current Location',
+                            textValue(location['address']) ??
+                                (pin == null
+                                    ? 'Location preview unavailable'
+                                    : '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontFamily: 'DM Sans',
@@ -138,6 +174,25 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                               height: 1.4,
                             ),
                           ),
+                          if (pin != null) ...[
+                            const SizedBox(height: 12),
+                            SizedBox(
+                                height: 170,
+                                child: GoogleMap(
+                                  key: ValueKey(pin),
+                                  initialCameraPosition:
+                                      CameraPosition(target: pin, zoom: 14),
+                                  markers: {
+                                    Marker(
+                                        markerId: const MarkerId('breakdown'),
+                                        position: pin)
+                                  },
+                                  zoomControlsEnabled: false,
+                                  mapToolbarEnabled: false,
+                                  compassEnabled: false,
+                                  myLocationButtonEnabled: false,
+                                )),
+                          ],
                           const SizedBox(height: 8),
                           Row(
                             children: [
@@ -159,6 +214,14 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                     ),
 
                     const SizedBox(height: 12),
+                    if (vehicleLabel.isNotEmpty) ...[
+                      _SectionCard(
+                          icon: Icons.directions_car,
+                          iconColor: AppColors.darkPrimary,
+                          title: 'Vehicle',
+                          child: Text(vehicleLabel)),
+                      const SizedBox(height: 12),
+                    ],
 
                     // Description card
                     _SectionCard(
@@ -199,7 +262,8 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () => context.pop(),
+                      onPressed:
+                          !_declining && _opportunity.isOpen ? _decline : null,
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: AppColors.darkBorder),
                         padding: const EdgeInsets.symmetric(vertical: 14),
@@ -207,7 +271,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                             borderRadius: BorderRadius.circular(14)),
                       ),
                       child: const Text(
-                        'Decline',
+                        'Decline / withdraw',
                         style: TextStyle(
                           color: AppColors.darkTextSecondary,
                           fontFamily: 'DM Sans',
@@ -221,7 +285,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
-                      onPressed: _opportunity.canBid
+                      onPressed: !_declining && _opportunity.canBid
                           ? () => context.push('/submit-bid', extra: job)
                           : null,
                       style: ElevatedButton.styleFrom(

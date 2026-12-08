@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/sos_button.dart';
-import '../../models/bid_model.dart';
 import '../../services/foreground_location.dart';
 import '../../services/mechanic_service.dart';
 import '../../services/auth_service.dart';
@@ -31,7 +30,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
   bool _openingAssignment = false;
   LatLng? _userLocation;
   final Set<Marker> _markers = {};
-  List<Map<String, dynamic>> _nearbyMechanics = [];
+  int _nearbyCount = 0;
   bool _locationLoading = true;
   String? _nearbyError;
   int _generation = 0;
@@ -108,8 +107,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
       if (mounted) {
         setState(() {
           _locationLoading = false;
-          _nearbyMechanics = [];
-          _markers.removeWhere((m) => m.markerId.value.startsWith('mechanic_'));
+          _nearbyCount = 0;
         });
       }
     }
@@ -137,27 +135,10 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             infoWindow: const InfoWindow(title: 'You are here')));
       });
       _mapController?.animateCamera(CameraUpdate.newLatLngZoom(loc, 14));
-      final mechanics = await MechanicService.instance.nearby(point);
+      final count = await MechanicService.instance.nearbyCount(point);
       if (!mounted || !_foreground || generation != _generation) return;
-      final markers = <Marker>{};
-      for (final m in mechanics) {
-        final id = objectId(m['_id'])!;
-        final name =
-            textValue(objectMap(m['userId'])['name']) ?? 'Name unavailable';
-        final distance = finiteNumber(m['distance'])!;
-        markers.add(Marker(
-            markerId: MarkerId('mechanic_$id'),
-            position: LatLng(finiteNumber(m['lat'])!, finiteNumber(m['lng'])!),
-            icon: BitmapDescriptor.defaultMarkerWithHue(
-                BitmapDescriptor.hueOrange),
-            infoWindow: InfoWindow(
-                title: name,
-                snippet: '${distance.toStringAsFixed(1)} km away')));
-      }
       setState(() {
-        _nearbyMechanics = mechanics;
-        _markers.removeWhere((m) => m.markerId.value.startsWith('mechanic_'));
-        _markers.addAll(markers);
+        _nearbyCount = count;
       });
     } catch (e) {
       if (!mounted || generation != _generation) return;
@@ -165,8 +146,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
         _nearbyError = e is LocationFailure
             ? e.message
             : 'Nearby discovery unavailable. Tap refresh to retry.';
-        _nearbyMechanics = [];
-        _markers.removeWhere((m) => m.markerId.value.startsWith('mechanic_'));
+        _nearbyCount = 0;
       });
     } finally {
       if (mounted && generation == _generation) {
@@ -287,9 +267,11 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                   ),
                   child: Text(
                     _nearbyError ??
-                        (_nearbyMechanics.isEmpty
+                        (_nearbyCount == 0
                             ? 'No mechanics currently nearby'
-                            : '${_nearbyMechanics.length} mechanics nearby. Tap a marker for details.'),
+                            : _nearbyCount == 1
+                                ? '1 mechanic available nearby'
+                                : '$_nearbyCount mechanics available nearby'),
                     style: const TextStyle(
                         color: AppColors.darkTextSecondary, fontSize: 12),
                   ),

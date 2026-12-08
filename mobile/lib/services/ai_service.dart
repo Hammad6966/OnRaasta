@@ -16,8 +16,8 @@ class AiService {
 
   Future<Map<String, dynamic>> diagnoseBreakdown(String text,
       {CancelToken? cancelToken}) async {
-    final response = await _diagnosisClient.post(
-      '${ApiConstants.aiUrl}/diagnose/text',
+    final response = await (client ?? ApiService.instance.dio).post(
+      '/ai/diagnose/text',
       data: {'text': text},
       cancelToken: cancelToken,
       options: Options(
@@ -73,6 +73,33 @@ class AiService {
       throw const FormatException('Unexpected image diagnosis response');
     }
     return data;
+  }
+
+  Future<({int min, int max})?> repairEstimate(String faultClass) async {
+    final response =
+        await (client ?? ApiService.instance.dio).get<Map<String, dynamic>>(
+      '/ai/estimate',
+      queryParameters: {'fault_class': faultClass},
+      options: Options(receiveTimeout: const Duration(seconds: 5)),
+    );
+    final data = response.data;
+    if (data == null ||
+        data['currency'] != 'PKR' ||
+        data['indicative'] != true) {
+      throw const FormatException('Invalid estimate response');
+    }
+    if (data['fault_class'] == 'unknown' && data['cost_range'] == null) {
+      return null;
+    }
+    final range = data['cost_range'];
+    if (data['fault_class'] != faultClass || range is! Map) {
+      throw const FormatException('Invalid estimate range');
+    }
+    final min = range['min_pkr'], max = range['max_pkr'];
+    if (min is! int || max is! int || min < 0 || min > max) {
+      throw const FormatException('Invalid estimate range');
+    }
+    return (min: min, max: max);
   }
 
   Future<RecommendationPage> recommendations(String jobId) async {

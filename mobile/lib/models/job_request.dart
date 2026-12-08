@@ -18,8 +18,12 @@ class JobRequest {
       : 'Distance unavailable';
   Map<String, dynamic>? get aiDiagnosis =>
       _data['aiDiagnosis'] is Map ? objectMap(_data['aiDiagnosis']) : null;
-  String? get faultLabel =>
-      textValue(aiDiagnosis?['fault_class'])?.replaceAll('_', ' ');
+  String? get faultLabel {
+    final fault = textValue(_data['faultClass']) ??
+        textValue(aiDiagnosis?['fault_class']);
+    return fault == 'unknown' ? null : fault?.replaceAll('_', ' ');
+  }
+
   String? get costMin => aiDiagnosis?['cost_min']?.toString();
   String? get costMax => aiDiagnosis?['cost_max']?.toString();
   String get timeAgo {

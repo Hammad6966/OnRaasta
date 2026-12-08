@@ -4,6 +4,9 @@ const Mechanic = require('../models/Mechanic');
 const fail = require('../utils/http-error');
 const idPattern = /^[a-f\d]{24}$/i;
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
+const verifiedForNewWork = mechanic => mechanic?.isApproved &&
+  (mechanic.verification?.status === 'verified' ||
+    !mechanic.requiresVerifiedDocuments && !(mechanic.verification?.revision > 0));
 
 async function authenticateAccessToken(token) {
   let decoded;
@@ -51,4 +54,4 @@ function signAccessToken(user, sid) {
   return jwt.sign({ id: String(user._id), role: user.role, tokenUse: 'access', ...(sid ? { sid: String(sid) } : {}) },
     process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '15m' });
 }
-module.exports = { authenticateAccessToken, approvedMechanic, canViewJob, sameId, idPattern, signAccessToken };
+module.exports = { authenticateAccessToken, approvedMechanic, canViewJob, sameId, idPattern, signAccessToken, verifiedForNewWork };

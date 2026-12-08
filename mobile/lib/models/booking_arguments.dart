@@ -40,6 +40,7 @@ class AcceptedBooking extends BidSelection {
           'en_route',
           'arrived',
           'in_progress',
+          'disputed',
           'completed',
           'cancelled'
         ].contains(job['status'])) {
@@ -47,8 +48,13 @@ class AcceptedBooking extends BidSelection {
     }
   }
   String get jobId => bid.jobId;
-  bool get isActive => ['accepted', 'en_route', 'arrived', 'in_progress']
-      .contains(job['status']);
+  bool get isActive => [
+        'accepted',
+        'en_route',
+        'arrived',
+        'in_progress',
+        'disputed'
+      ].contains(job['status']);
   factory AcceptedBooking.fromAssignment(Object? value) {
     final data = objectMap(value);
     final selection = BidSelection.tryParse(data);

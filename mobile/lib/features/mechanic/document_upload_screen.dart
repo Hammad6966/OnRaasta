@@ -66,7 +66,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
   Future<void> upload(String kind) async {
     await showFileUpload(context,
-        title: labels[kind]!, pdf: !kind.startsWith('cnic'),
+        title: labels[kind]!, maxMiB: 5, pdf: !kind.startsWith('cnic'),
         upload: (bytes, name, mime, progress) async {
       final result = await service.upload(
           '/mechanics/documents/$kind', bytes, name, mime, progress,

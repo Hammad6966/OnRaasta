@@ -1,4 +1,5 @@
 import '../../core/widgets/profile_avatar.dart';
+import '../../core/validation/account_validation.dart';
 import 'package:flutter/material.dart';
 import '../../providers/profile_controller.dart';
 import '../../services/profile_service.dart';
@@ -61,13 +62,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       'Name': _userName,
       'Email': _profile.user?['email'] as String? ?? ''
     }, save: (v) async {
-      if (v['Name']!.length < 2 || v['Name']!.length > 100) {
-        return 'Name must contain 2-100 characters.';
-      }
-      if (v['Email']!.isNotEmpty &&
-          !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v['Email']!)) {
-        return 'Enter a valid email.';
-      }
+      final error = nameError(v['Name']) ??
+          (v['Email']!.isEmpty ? null : emailError(v['Email']));
+      if (error != null) return error;
       final ok = await _profile.save('PATCH', '/users/profile',
           {'name': v['Name'], if (v['Email']!.isNotEmpty) 'email': v['Email']});
       return ok ? null : _profile.error ?? 'Unable to save.';
@@ -84,6 +81,13 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         }, save: (v) async {
       if (['make', 'model', 'plate'].any((k) => v[k]!.isEmpty)) {
         return 'Make, model and plate are required.';
+      }
+      if (['make', 'model', 'color'].any((k) =>
+          v[k]!.isNotEmpty && !plainAccountText(v[k]!, 1, 80))) {
+        return 'Use up to 80 characters without markup for make, model and color.';
+      }
+      if (!RegExp(r'^[A-Za-z0-9 -]{2,30}$').hasMatch(v['plate']!)) {
+        return 'Use 2–30 letters, digits, spaces or hyphens for the plate.';
       }
       final year = int.tryParse(v['year']!);
       if (v['year']!.isNotEmpty &&
@@ -408,6 +412,15 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               const SizedBox(height: 24),
               const _SectionLabel('SETTINGS'),
               const SizedBox(height: 8),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.bluetooth_searching),
+                  title: const Text('OBD-II diagnostics'),
+                  subtitle: const Text('Read vehicle data with a BLE adapter'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/obd-diagnostics'),
+                ),
+              ),
               ...[
                 (Icons.notifications, 'Push notifications (deferred)'),
                 (Icons.language, 'Language'),
