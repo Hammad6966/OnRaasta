@@ -149,10 +149,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Text('Welcome back',
                               style: theme.textTheme.headlineLarge)),
                       const SizedBox(height: 6),
-                      Text('Sign in to your OnRaasta account.',
+                      Text('Use your phone number and password.',
                           style: theme.textTheme.bodyLarge?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant)),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 28),
                       TextFormField(
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,

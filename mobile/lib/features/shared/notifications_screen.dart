@@ -280,17 +280,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     ));
                   }
                   if (items.isEmpty && !state.loading) {
-                    return const ScreenNotice(
+                    return const SectionEmptyState(
                         icon: Icons.notifications_none_rounded,
-                        message: 'No notifications yet.');
+                        title: 'No notifications yet.',
+                        message: 'Updates about your jobs will appear here.');
                   }
                   return const SizedBox.shrink();
                 }
                 final item = items[index];
                 return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
                     clipBehavior: Clip.antiAlias,
                     child: ListTile(
                       key: ValueKey(item.id),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 10),
                       tileColor: item.unread
                           ? colors.primary.withValues(alpha: .09)
                           : null,
@@ -306,7 +310,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           )),
                       subtitle: Text(
                           '${item.message}\n${DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal())}'),
-                      isThreeLine: true,
                       trailing: item.unread
                           ? Icon(Icons.circle,
                               size: 9,

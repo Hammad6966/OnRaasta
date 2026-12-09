@@ -206,8 +206,8 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         _userPosition = pos;
         if (firstFix) _pin = point;
         _gpsMessage = pos.accuracy.isFinite && pos.accuracy > 0
-            ? 'GPS accuracy ±${pos.accuracy.round()} m. Check the pin before submitting.'
-            : 'GPS accuracy unavailable. Check the pin before submitting.';
+            ? 'Your current location is approximate. Check the pin before submitting.'
+            : 'Check that the pin is in the right place before submitting.';
       });
       if (firstFix) _centerOn(point);
     } catch (_) {
@@ -241,9 +241,6 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       ? LatLng(lat, lng)
       : null;
 
-  String _coordinates(LatLng point) =>
-      '${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}';
-
   Future<void> _enterCoordinates() async {
     final form = GlobalKey<FormState>();
     double? lat, lng;
@@ -251,6 +248,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('Enter breakdown coordinates'),
+        scrollable: true,
         content: Form(
             key: form,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -622,6 +620,8 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         const SnackBar(
           content: Text('Please describe the issue'),
           backgroundColor: AppColors.darkError,
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 8, 16, 82),
         ),
       );
       return;
@@ -651,8 +651,8 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
           builder: (dialog) => AlertDialog(
                 title: const Text('Confirm breakdown location'),
                 content: Text(address.isEmpty
-                    ? _coordinates(position)
-                    : '$address\n${_coordinates(position)}'),
+                    ? 'Use the location you pinned on the map?'
+                    : 'Use the pinned location near $address?'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(dialog, false),
@@ -790,11 +790,24 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
   void _showSubmissionError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.darkError),
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.darkError,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 82),
+      ),
     );
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────────
+
+  int _step = 0;
+
+  void _showStep(int step) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    FocusScope.of(context).unfocus();
+    setState(() => _step = step);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -805,348 +818,414 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         AiService.instance.imageAnalysisIsLocal;
     final nextPhoto = _photos.indexOf(null);
 
+    final steps = <Widget>[
+      SectionCard(
+        'Confirm breakdown location',
+        description: 'Check the pin so your mechanic knows where to find you.',
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(UiMetrics.radius),
+            child: SizedBox(
+              height: 224,
+              child: GoogleMap(
+                initialCameraPosition:
+                    CameraPosition(target: mapCenter, zoom: 15),
+                myLocationEnabled: _userPosition != null,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                mapToolbarEnabled: false,
+                compassEnabled: false,
+                onTap: _isSubmitting ? null : _setPin,
+                markers: selected != null
+                    ? {
+                        Marker(
+                          markerId: const MarkerId('breakdown'),
+                          position: selected,
+                          draggable: !_isSubmitting,
+                          onDragEnd: _setPin,
+                          icon: BitmapDescriptor.defaultMarkerWithHue(
+                              BitmapDescriptor.hueAzure),
+                          infoWindow:
+                              const InfoWindow(title: 'Breakdown location'),
+                        ),
+                      }
+                    : {},
+                onMapCreated: (controller) {
+                  _mapController = controller;
+                  if (_pin != null) _centerOn(_pin!);
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+              onPressed:
+                  _loadingVehicles || _isSubmitting ? null : _chooseVehicle,
+              icon: const Icon(Icons.directions_car),
+              label: Text(_loadingVehicles
+                  ? 'Loading vehicles...'
+                  : _vehicle == null
+                      ? 'Choose saved vehicle (optional)'
+                      : 'Vehicle: ${_vehicle!['plate']}')),
+          if (_vehicle != null)
+            TextButton(
+                onPressed: _isSubmitting
+                    ? null
+                    : () => setState(() => _vehicle = null),
+                child: const Text('Clear vehicle selection')),
+          ScreenNotice(
+            icon: selected == null
+                ? Icons.place_outlined
+                : Icons.check_circle_outline,
+            message: selected == null
+                ? 'Tap the map to choose your breakdown location.'
+                : 'Breakdown location selected. Tap the map or move the pin to edit.',
+          ),
+          if (_gpsMessage != null) Text(_gpsMessage!),
+          Wrap(children: [
+            TextButton(
+                onPressed: _isSubmitting || _gettingGps ? null : _getLocation,
+                child:
+                    Text(_gettingGps ? 'Checking GPS…' : 'Retry GPS location')),
+            if (_userPosition case final gps?)
+              TextButton(
+                onPressed: _isSubmitting
+                    ? null
+                    : () => _setPin(LatLng(gps.latitude, gps.longitude),
+                        center: true),
+                child: const Text('Use GPS point'),
+              ),
+            TextButton(
+              onPressed: _isSubmitting ? null : _enterCoordinates,
+              child: const Text('Enter coordinates'),
+            ),
+          ]),
+          TextField(
+            key: const Key('breakdown-address'),
+            controller: _address,
+            enabled: !_isSubmitting,
+            maxLength: 160,
+            decoration: const InputDecoration(
+                labelText: 'Address or landmark (optional)'),
+          ),
+        ],
+      ),
+      SectionCard(
+        'Describe the problem',
+        description: 'Type a short description or use the microphone.',
+        children: [
+          BreakdownVoiceInput(
+            enabled: !_isSubmitting,
+            speech: widget.speech,
+            onAccepted: _addTranscription,
+            description: TextField(
+              controller: _descController,
+              enabled: !_isSubmitting,
+              maxLines: 4,
+              maxLength: _descriptionLimit,
+              decoration: const InputDecoration(
+                hintText: 'Describe what happened with your vehicle...',
+                labelText: 'Description',
+              ),
+            ),
+          ),
+        ],
+      ),
+      SectionCard(
+        'Add vehicle photos',
+        description: 'Optional. Add up to three photos of the vehicle.',
+        children: [
+          // Photo slots
+          Row(
+            children: List.generate(3, (index) {
+              final photo = _photos[index];
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: index < 2 ? 8.0 : 0.0),
+                  child: SizedBox(
+                    height: 92,
+                    child: photo != null
+                        ? _FilledPhotoSlot(
+                            file: photo,
+                            findings: _photoBoxes[photo.path] ?? const [],
+                            onRemove: () => _changePhoto(index, null),
+                            onRetake: !_useDevicePhotos || _isSubmitting
+                                ? null
+                                : () => _pickPhoto(index,
+                                    source: ImageSource.camera),
+                            onReplace:
+                                _isSubmitting ? null : () => _pickPhoto(index),
+                          )
+                        : _EmptyPhotoSlot(
+                            onTap: () => _pickPhoto(index),
+                          ),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 10),
+          Text(
+              'Photos are visible to you, your assigned mechanic, and authorized Admins for up to 14 days. Photo analysis is separate.',
+              style: Theme.of(context).textTheme.bodySmall),
+          if (_useDevicePhotos)
+            Wrap(
+              children: [
+                TextButton.icon(
+                  onPressed: _isSubmitting || nextPhoto < 0
+                      ? null
+                      : () => _pickPhoto(nextPhoto, source: ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Take Photo'),
+                ),
+                TextButton.icon(
+                  onPressed: _isSubmitting || nextPhoto < 0
+                      ? null
+                      : () => _pickPhoto(nextPhoto),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Select Image'),
+                ),
+              ],
+            ),
+          if (_useDevicePhotos && !_modelInstalled)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _isSubmitting || _installingModel
+                    ? null
+                    : _importImageModel,
+                icon: const Icon(Icons.file_open_outlined),
+                label: Text(_installingModel
+                    ? 'Installing model…'
+                    : 'Import image model'),
+              ),
+            ),
+          if (photoAnalysisLocal && (!_useDevicePhotos || _modelInstalled))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _isSubmitting ||
+                        _photoRequest != null ||
+                        !_photos.any((photo) => photo != null)
+                    ? null
+                    : _analyzePhotos,
+                child: Text(_photoRequest == null
+                    ? (_useDevicePhotos ? 'Analyze Image' : 'Analyze photos')
+                    : 'Analyzing photos…'),
+              ),
+            )
+          else if (!photoAnalysisLocal && _photos.any((photo) => photo != null))
+            Text(
+                'Photo analysis is unavailable on this connection. You can still attach these photos.',
+                style: Theme.of(context).textTheme.bodySmall),
+          if (_photoRequest != null || _installingModel)
+            const LinearProgressIndicator(semanticsLabel: 'Processing photos'),
+          if (_photoError case final error?)
+            ScreenNotice(
+                icon: Icons.image_not_supported_outlined, message: error),
+          if (_photoFindings case final findings?) ...[
+            if (findings.isEmpty)
+              Text(_useDevicePhotos
+                  ? 'No supported vehicle fault detected. Please provide a clear vehicle or tyre photograph.'
+                  : 'No relevant visible damage detected.'),
+            for (final finding in findings) Text(finding),
+            if (_photoBoxes.isNotEmpty)
+              const Text('Tap a flagged photo to view the detection boxes.'),
+            const Text(
+                'Photo findings cover visible damage. They cannot establish whether the vehicle is safe to drive.'),
+            if (_photoSuggestsFlat)
+              TextButton(
+                onPressed: _isSubmitting
+                    ? null
+                    : () => setState(() {
+                          _photoConfirmed = !_photoConfirmed;
+                          if (_photoConfirmed) {
+                            _suggestionConfirmed = false;
+                            _manualFault = null;
+                            _selectedEstimate =
+                                (widget.aiService ?? AiService.instance)
+                                    .repairEstimate('flat_tire');
+                          }
+                        }),
+                child: Text(_photoConfirmed
+                    ? 'Remove confirmed photo suggestion'
+                    : 'Confirm flat tyre suggestion'),
+              ),
+          ],
+        ],
+      ),
+      SectionCard(
+        'Diagnosis and estimate',
+        description: 'Choose a fault if you know it, or review a suggestion.',
+        children: [
+          if (_diagnosisRequest != null && _manualFault == null) ...[
+            const LinearProgressIndicator(
+                semanticsLabel: 'Checking AI suggestion'),
+            const SizedBox(height: 8),
+            const Text('Checking for an AI suggestion…'),
+          ] else if (_manualFault == null && _aiDiagnosis?.canSuggest == true)
+            _AiDiagnosisChip(
+              diagnosis: _aiDiagnosis!,
+              confirmed: _suggestionConfirmed,
+              onToggle: _isSubmitting
+                  ? null
+                  : () => setState(() {
+                        _suggestionConfirmed = !_suggestionConfirmed;
+                        _photoConfirmed = false;
+                      }),
+            )
+          else if (_diagnosisUnavailable || _aiDiagnosis?.canSuggest == false)
+            ScreenNotice(
+              icon: _diagnosisUnavailable
+                  ? Icons.cloud_off_outlined
+                  : Icons.help_outline,
+              message: _diagnosisUnavailable
+                  ? 'AI suggestion unavailable. You can still report the issue.'
+                  : 'Could not determine a likely fault. You can choose one manually.',
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _isSubmitting ? null : _chooseManualFault,
+              child: Text(_manualFault == null
+                  ? 'Choose a fault manually (optional)'
+                  : 'Selected fault: ${_faultLabels[_manualFault]}'),
+            ),
+          ),
+          if ((_manualFault != null || _photoConfirmed) &&
+              _selectedEstimate != null)
+            FutureBuilder<({int min, int max})?>(
+              future: _selectedEstimate,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Text('Loading indicative estimate…');
+                }
+                final range = snapshot.data;
+                return Text(range == null
+                    ? 'Indicative estimate unavailable.'
+                    : 'Indicative estimate: PKR ${range.min} – ${range.max}. Your mechanic sets the quote.');
+              },
+            ),
+        ],
+      ),
+      SectionCard(
+        'Review your request',
+        children: [
+          ActionTile(
+            icon: Icons.location_on_outlined,
+            title: selected == null
+                ? 'Select a breakdown location'
+                : 'Breakdown location selected',
+            subtitle:
+                _address.text.trim().isEmpty ? null : _address.text.trim(),
+            onTap: _isSubmitting ? null : () => _showStep(0),
+          ),
+          ActionTile(
+            icon: Icons.edit_outlined,
+            title: 'Problem description',
+            subtitle: _descController.text.trim().isEmpty
+                ? 'Add a description'
+                : _descController.text.trim(),
+            onTap: _isSubmitting ? null : () => _showStep(1),
+          ),
+          ActionTile(
+            icon: Icons.photo_library_outlined,
+            title:
+                'Photos added: ${_photos.where((photo) => photo != null).length}',
+            onTap: _isSubmitting ? null : () => _showStep(2),
+          ),
+          ActionTile(
+            icon: Icons.medical_information_outlined,
+            title: 'Fault and estimate',
+            subtitle: _faultLabels[_manualFault ??
+                    (_photoConfirmed
+                        ? 'flat_tire'
+                        : _suggestionConfirmed
+                            ? _aiDiagnosis?.faultClass
+                            : null)] ??
+                'No fault selected',
+            onTap: _isSubmitting ? null : () => _showStep(3),
+          ),
+          const SizedBox(height: 16),
+          OnRaastaButton(
+            label: 'Find Mechanics →',
+            isLoading: _sending,
+            onPressed: _handleFindMechanics,
+          ),
+        ],
+      ),
+    ];
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Report breakdown')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SectionHeading('Breakdown location'),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(UiMetrics.radius),
-                    child: SizedBox(
-                      height: 190,
-                      child: GoogleMap(
-                        initialCameraPosition:
-                            CameraPosition(target: mapCenter, zoom: 15),
-                        myLocationEnabled: _userPosition != null,
-                        myLocationButtonEnabled: false,
-                        zoomControlsEnabled: false,
-                        mapToolbarEnabled: false,
-                        compassEnabled: false,
-                        onTap: _isSubmitting ? null : _setPin,
-                        markers: selected != null
-                            ? {
-                                Marker(
-                                  markerId: const MarkerId('breakdown'),
-                                  position: selected,
-                                  draggable: !_isSubmitting,
-                                  onDragEnd: _setPin,
-                                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                                      BitmapDescriptor.hueAzure),
-                                  infoWindow: const InfoWindow(
-                                      title: 'Breakdown location'),
-                                ),
-                              }
-                            : {},
-                        onMapCreated: (controller) {
-                          _mapController = controller;
-                          if (_pin != null) _centerOn(_pin!);
-                        },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Step ${_step + 1} of ${steps.length}',
+                          style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: (_step + 1) / steps.length,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                      onPressed: _loadingVehicles || _isSubmitting
-                          ? null
-                          : _chooseVehicle,
-                      icon: const Icon(Icons.directions_car),
-                      label: Text(_loadingVehicles
-                          ? 'Loading vehicles...'
-                          : _vehicle == null
-                              ? 'Choose saved vehicle (optional)'
-                              : 'Vehicle: ${_vehicle!['plate']}')),
-                  if (_vehicle != null)
-                    TextButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => setState(() => _vehicle = null),
-                        child: const Text('Clear vehicle selection')),
-                  Text(selected == null
-                      ? 'Tap the map to set the breakdown pin.'
-                      : 'Breakdown pin: ${_coordinates(selected)}. Tap or drag to adjust.'),
-                  if (_gpsMessage != null) Text(_gpsMessage!),
-                  Wrap(children: [
-                    TextButton(
-                        onPressed:
-                            _isSubmitting || _gettingGps ? null : _getLocation,
-                        child: Text(_gettingGps
-                            ? 'Checking GPS…'
-                            : 'Retry GPS location')),
-                    if (_userPosition case final gps?)
-                      TextButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => _setPin(LatLng(gps.latitude, gps.longitude),
-                                center: true),
-                        child: const Text('Use GPS point'),
-                      ),
-                    TextButton(
-                      onPressed: _isSubmitting ? null : _enterCoordinates,
-                      child: const Text('Enter coordinates'),
-                    ),
-                  ]),
-                  TextField(
-                    key: const Key('breakdown-address'),
-                    controller: _address,
-                    enabled: !_isSubmitting,
-                    maxLength: 160,
-                    decoration: const InputDecoration(
-                        labelText: 'Address or landmark (optional)'),
-                  ),
-                  const SizedBox(height: 12),
-                  const SectionHeading('Describe the issue'),
-                  const SizedBox(height: 8),
-                  // Description input + mic
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      border: Border.all(
-                          color: Theme.of(context).colorScheme.outlineVariant),
-                      borderRadius: BorderRadius.circular(UiMetrics.radius),
-                    ),
-                    padding: const EdgeInsets.all(12),
-                    child: BreakdownVoiceInput(
-                      enabled: !_isSubmitting,
-                      speech: widget.speech,
-                      onAccepted: _addTranscription,
-                      description: TextField(
-                        controller: _descController,
-                        enabled: !_isSubmitting,
-                        maxLines: 4,
-                        maxLength: _descriptionLimit,
-                        decoration: const InputDecoration(
-                          hintText:
-                              'Describe what happened with your vehicle...',
-                          hintStyle: TextStyle(
-                            color: AppColors.darkTextSecondary,
-                            fontSize: 14,
-                          ),
-                          border: InputBorder.none,
-                          isDense: true,
-                          counterText: '',
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  if (_diagnosisRequest != null && _manualFault == null) ...[
-                    const LinearProgressIndicator(
-                        semanticsLabel: 'Checking AI suggestion'),
-                    const SizedBox(height: 8),
-                    const Text('Checking for an AI suggestion…'),
-                  ] else if (_manualFault == null &&
-                      _aiDiagnosis?.canSuggest == true)
-                    _AiDiagnosisChip(
-                      diagnosis: _aiDiagnosis!,
-                      confirmed: _suggestionConfirmed,
-                      onToggle: _isSubmitting
-                          ? null
-                          : () => setState(() {
-                                _suggestionConfirmed = !_suggestionConfirmed;
-                                _photoConfirmed = false;
-                              }),
-                    )
-                  else if (_diagnosisUnavailable ||
-                      _aiDiagnosis?.canSuggest == false)
-                    ScreenNotice(
-                      icon: _diagnosisUnavailable
-                          ? Icons.cloud_off_outlined
-                          : Icons.help_outline,
-                      message: _diagnosisUnavailable
-                          ? 'AI suggestion unavailable. You can still report the issue.'
-                          : 'Could not determine a likely fault. You can choose one manually.',
-                    ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: _isSubmitting ? null : _chooseManualFault,
-                      child: Text(_manualFault == null
-                          ? 'Choose a fault manually (optional)'
-                          : 'Selected fault: ${_faultLabels[_manualFault]}'),
-                    ),
-                  ),
-                  if ((_manualFault != null || _photoConfirmed) &&
-                      _selectedEstimate != null)
-                    FutureBuilder<({int min, int max})?>(
-                      future: _selectedEstimate,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return const Text('Loading indicative estimate…');
-                        }
-                        final range = snapshot.data;
-                        return Text(range == null
-                            ? 'Indicative estimate unavailable.'
-                            : 'Indicative estimate: PKR ${range.min} – ${range.max}. Your mechanic sets the quote.');
-                      },
-                    ),
-
-                  const SizedBox(height: 16),
-
-                  // Photos label
-                  const Text(
-                    'VEHICLE PHOTOS (OPTIONAL)',
-                    style: TextStyle(
-                      color: AppColors.darkTextSecondary,
-                      fontFamily: 'DM Sans',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  // Photo slots
-                  Row(
-                    children: List.generate(3, (index) {
-                      final photo = _photos[index];
-                      return Expanded(
-                        child: Padding(
-                          padding:
-                              EdgeInsets.only(right: index < 2 ? 8.0 : 0.0),
-                          child: SizedBox(
-                            height: 80,
-                            child: photo != null
-                                ? _FilledPhotoSlot(
-                                    file: photo,
-                                    findings:
-                                        _photoBoxes[photo.path] ?? const [],
-                                    onRemove: () => _changePhoto(index, null),
-                                    onRetake: !_useDevicePhotos || _isSubmitting
-                                        ? null
-                                        : () => _pickPhoto(index,
-                                            source: ImageSource.camera),
-                                    onReplace: _isSubmitting
-                                        ? null
-                                        : () => _pickPhoto(index),
-                                  )
-                                : _EmptyPhotoSlot(
-                                    onTap: () => _pickPhoto(index),
-                                  ),
+                ),
+                Expanded(
+                  // Keep text, voice, photos and the map mounted between steps.
+                  child: IndexedStack(
+                    index: _step,
+                    sizing: StackFit.expand,
+                    children: [
+                      for (var index = 0; index < steps.length; index++)
+                        ExcludeFocus(
+                          excluding: index != _step,
+                          child: TickerMode(
+                            enabled: index == _step,
+                            child: SingleChildScrollView(
+                              key: PageStorageKey('breakdown-step-$index'),
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                              child: steps[index],
+                            ),
                           ),
                         ),
-                      );
-                    }),
+                    ],
                   ),
-                  const Text(
-                      'Photos are visible to you, your assigned mechanic, and authorized Admins for up to 14 days. Photo analysis is separate.'),
-                  if (_useDevicePhotos)
-                    Wrap(
-                      children: [
-                        TextButton.icon(
-                          onPressed: _isSubmitting || nextPhoto < 0
-                              ? null
-                              : () => _pickPhoto(nextPhoto,
-                                  source: ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera_outlined),
-                          label: const Text('Take Photo'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      if (_step > 0)
+                        OutlinedButton(
+                          onPressed:
+                              _isSubmitting ? null : () => _showStep(_step - 1),
+                          child: const Text('Back'),
                         ),
-                        TextButton.icon(
-                          onPressed: _isSubmitting || nextPhoto < 0
-                              ? null
-                              : () => _pickPhoto(nextPhoto),
-                          icon: const Icon(Icons.photo_library_outlined),
-                          label: const Text('Select Image'),
+                      if (_step < steps.length - 1)
+                        FilledButton(
+                          onPressed:
+                              _isSubmitting ? null : () => _showStep(_step + 1),
+                          child: const Text('Continue'),
                         ),
-                      ],
-                    ),
-                  if (_useDevicePhotos && !_modelInstalled)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: OutlinedButton.icon(
-                        onPressed: _isSubmitting || _installingModel
-                            ? null
-                            : _importImageModel,
-                        icon: const Icon(Icons.file_open_outlined),
-                        label: Text(_installingModel
-                            ? 'Installing model…'
-                            : 'Import image model'),
-                      ),
-                    ),
-                  if (photoAnalysisLocal &&
-                      (!_useDevicePhotos || _modelInstalled))
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: _isSubmitting ||
-                                _photoRequest != null ||
-                                !_photos.any((photo) => photo != null)
-                            ? null
-                            : _analyzePhotos,
-                        child: Text(_photoRequest == null
-                            ? (_useDevicePhotos
-                                ? 'Analyze Image'
-                                : 'Analyze photos')
-                            : 'Analyzing photos…'),
-                      ),
-                    )
-                  else if (!photoAnalysisLocal &&
-                      _photos.any((photo) => photo != null))
-                    Text(
-                        'Photo analysis is unavailable on this connection. You can still attach these photos.',
-                        style: Theme.of(context).textTheme.bodySmall),
-                  if (_photoRequest != null || _installingModel)
-                    const LinearProgressIndicator(
-                        semanticsLabel: 'Processing photos'),
-                  if (_photoError case final error?)
-                    ScreenNotice(
-                        icon: Icons.image_not_supported_outlined,
-                        message: error),
-                  if (_photoFindings case final findings?) ...[
-                    if (findings.isEmpty)
-                      Text(_useDevicePhotos
-                          ? 'No supported vehicle fault detected. Please provide a clear vehicle or tyre photograph.'
-                          : 'No relevant visible damage detected.'),
-                    for (final finding in findings) Text(finding),
-                    if (_photoBoxes.isNotEmpty)
-                      const Text(
-                          'Tap a flagged photo to view the detection boxes.'),
-                    const Text(
-                        'Photo findings cover visible damage. They cannot establish whether the vehicle is safe to drive.'),
-                    if (_photoSuggestsFlat)
-                      TextButton(
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => setState(() {
-                                  _photoConfirmed = !_photoConfirmed;
-                                  if (_photoConfirmed) {
-                                    _suggestionConfirmed = false;
-                                    _manualFault = null;
-                                    _selectedEstimate =
-                                        (widget.aiService ?? AiService.instance)
-                                            .repairEstimate('flat_tire');
-                                  }
-                                }),
-                        child: Text(_photoConfirmed
-                            ? 'Remove confirmed photo suggestion'
-                            : 'Confirm flat tyre suggestion'),
-                      ),
-                  ],
-
-                  const SizedBox(height: 24),
-
-                  // Submit button
-                  OnRaastaButton(
-                    label: 'Find Mechanics →',
-                    isLoading: _sending,
-                    onPressed: _handleFindMechanics,
+                    ],
                   ),
-
-                  const SizedBox(height: 24),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

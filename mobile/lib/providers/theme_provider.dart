@@ -11,16 +11,17 @@ final _secureStorageProvider = Provider<FlutterSecureStorage>(
 class ThemeNotifier extends StateNotifier<ThemeMode> {
   final FlutterSecureStorage _storage;
 
-  ThemeNotifier(this._storage, {ThemeMode initial = ThemeMode.dark})
+  ThemeNotifier(this._storage, {ThemeMode initial = ThemeMode.light})
       : super(initial);
 
   /// Call once at startup to hydrate persisted preference.
   static Future<ThemeNotifier> create(FlutterSecureStorage storage) async {
     final raw = await storage.read(key: _kThemeModeKey);
     final initial = switch (raw) {
-      'light'  => ThemeMode.light,
+      'light' => ThemeMode.light,
       'system' => ThemeMode.system,
-      _        => ThemeMode.dark,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.light,
     };
     return ThemeNotifier(storage, initial: initial);
   }
@@ -43,7 +44,7 @@ final themeInitProvider = FutureProvider<ThemeNotifier>((ref) async {
 });
 
 /// Sync provider used throughout the widget tree.
-/// Seeded with ThemeMode.dark; overridden by main() after async init.
+/// Defaults to light until main() restores an existing preference.
 final themeProvider = StateNotifierProvider<ThemeNotifier, ThemeMode>((ref) {
   return ThemeNotifier(ref.watch(_secureStorageProvider));
 });

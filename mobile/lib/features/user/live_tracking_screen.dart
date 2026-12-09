@@ -5,10 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/map_dashboard.dart';
 import '../../core/widgets/screen_section.dart';
-import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/status_badge.dart';
+import '../../core/widgets/sos_button.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import '../../providers/assignment_controller.dart';
@@ -258,95 +258,100 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Live tracking'),
-        actions: [
-          IconButton(
-            tooltip: 'Emergency safety',
-            icon: Icon(Icons.sos_rounded,
-                color: Theme.of(context).colorScheme.error),
-            onPressed: () => context.push('/safety',
-                extra: _assignment.verified ? _booking.jobId : null),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-            child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-            children: [
-              SectionHeading(
-                  status == 'cancelled'
-                      ? 'Booking Cancelled'
-                      : 'Booking Confirmed',
-                  description:
-                      _tracking.location == null && status != 'en_route'
-                          ? 'Live location unavailable'
-                          : _tracking.label),
-              const SizedBox(height: 8),
-              Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: StatusBadge(status: status)),
-              AssignmentStateBanner(controller: _assignment),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(UiMetrics.radius),
-                child: SizedBox(
-                  height: 260,
-                  child: Stack(children: [
-                    GoogleMap(
-                      initialCameraPosition:
-                          CameraPosition(target: center, zoom: 14),
-                      markers: _markers,
-                      myLocationEnabled: false,
-                      myLocationButtonEnabled: false,
-                      zoomControlsEnabled: false,
-                      mapToolbarEnabled: false,
-                      compassEnabled: false,
-                      style: Theme.of(context).brightness == Brightness.dark
-                          ? _darkMapStyle
-                          : null,
-                      padding: const EdgeInsets.all(24),
-                      onMapCreated: (controller) {
-                        _mapController = controller;
-                        _fitInitialMechanic();
-                        if (!_fittedMechanic) _recenter();
-                      },
-                    ),
-                    Positioned(
-                        bottom: 10,
-                        right: 10,
-                        child: Material(
-                          color: Theme.of(context).colorScheme.surface,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                          child: IconButton(
-                            tooltip: 'Recenter tracking map',
-                            onPressed: _userPosition == null &&
-                                    _tracking.location == null
+      appBar: AppBar(title: const Text('Live tracking')),
+      body: LayoutBuilder(builder: (context, bounds) {
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            MapHero(
+              height: (bounds.maxHeight * .61).clamp(235.0, 560.0).toDouble(),
+              map: Stack(
+                fit: StackFit.expand,
+                children: [
+                  GoogleMap(
+                    initialCameraPosition:
+                        CameraPosition(target: center, zoom: 14),
+                    markers: _markers,
+                    myLocationEnabled: false,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    mapToolbarEnabled: false,
+                    compassEnabled: false,
+                    style: Theme.of(context).brightness == Brightness.dark
+                        ? _darkMapStyle
+                        : null,
+                    padding: const EdgeInsets.only(
+                        bottom: MapHero.attributionPadding),
+                    onMapCreated: (controller) {
+                      _mapController = controller;
+                      _fitInitialMechanic();
+                      if (!_fittedMechanic) _recenter();
+                    },
+                  ),
+                  Positioned(
+                    bottom: 54,
+                    right: 16,
+                    child: MapSurface(
+                      child: IconButton(
+                        tooltip: 'Recenter tracking map',
+                        constraints:
+                            const BoxConstraints(minWidth: 48, minHeight: 48),
+                        onPressed:
+                            _userPosition == null && _tracking.location == null
                                 ? null
                                 : _recenter,
-                            icon: const Icon(Icons.my_location_rounded),
-                          ),
-                        )),
-                  ]),
-                ),
+                        icon: const Icon(Icons.my_location_rounded),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              Wrap(children: [
-                TextButton.icon(
-                    onPressed: _tracking.foreground ? _tracking.retry : null,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Refresh mechanic location')),
-                const SafetyShareIndicator(),
-              ]),
-              const SizedBox(height: 6),
+              controls: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                      child: MapSurface(
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: StatusBadge(status: status),
+                    ),
+                  )),
+                  const SizedBox(width: 8),
+                  SosButton(
+                      onPressed: () => context.push('/safety',
+                          extra: _assignment.verified ? _booking.jobId : null)),
+                ],
+              ),
+            ),
+            MapActionSheet(children: [
+              SectionHeading(
+                switch (status) {
+                  'accepted' => 'Mechanic assigned',
+                  'en_route' => 'Mechanic is on the way',
+                  'arrived' => 'Mechanic has arrived',
+                  'in_progress' => 'Repair in progress',
+                  'completed' => 'Job completed',
+                  'cancelled' => 'Booking cancelled',
+                  _ => 'Booking status',
+                },
+                description: _tracking.location == null && status != 'en_route'
+                    ? 'Live location unavailable'
+                    : _tracking.label,
+              ),
+              const SizedBox(height: 10),
+              AssignmentStateBanner(controller: _assignment),
+              const SafetyShareIndicator(),
               _buildBottomSheet(),
-            ],
-          ),
-        )),
-      ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _tracking.foreground ? _tracking.retry : null,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Refresh mechanic location'),
+              ),
+            ]),
+          ],
+        );
+      }),
     );
   }
 
@@ -356,8 +361,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
     final rating = bid.ratingLabel;
 
     final theme = Theme.of(context);
-    return OnRaastaCard(
-        child: Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeading(mechanicName,
@@ -371,20 +375,18 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
         if (_distanceLabel case final distance?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(distance,
-                style: const TextStyle(color: AppColors.darkTextSecondary)),
+            child: Text(distance, style: theme.textTheme.bodySmall),
           ),
         const SizedBox(height: 16),
-        const Divider(color: AppColors.darkBorder, height: 1),
+        const Divider(height: 1),
         const SizedBox(height: 16),
 
         Text('${money(bid.labourCost)} labour + ${money(bid.partsCost)} parts',
-            style: const TextStyle(
-                color: AppColors.darkTextSecondary, fontFamily: 'DM Sans')),
+            style: theme.textTheme.bodySmall),
         Text(bid.priceLabel,
             key: const Key('confirmed-total'),
-            style: const TextStyle(
-                color: AppColors.darkAccent, fontFamily: 'Syne', fontSize: 18)),
+            style: theme.textTheme.titleLarge
+                ?.copyWith(color: theme.colorScheme.secondary)),
         const SizedBox(height: 12),
         JobContactActions(
             booking: _booking,
@@ -396,7 +398,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
         // 4-step progress tracker
         _buildProgressTracker(),
       ],
-    ));
+    );
   }
 
   Widget _buildProgressTracker() {

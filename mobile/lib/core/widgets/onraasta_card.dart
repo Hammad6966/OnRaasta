@@ -6,6 +6,7 @@ class OnRaastaCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final VoidCallback? onTap;
   final Color? borderColor;
+  final Color? color;
   final bool showShadow;
 
   const OnRaastaCard({
@@ -14,6 +15,7 @@ class OnRaastaCard extends StatelessWidget {
     this.padding,
     this.onTap,
     this.borderColor,
+    this.color,
     this.showShadow = false,
   });
 
@@ -24,6 +26,7 @@ class OnRaastaCard extends StatelessWidget {
         padding: padding ?? const EdgeInsets.all(UiMetrics.gutter),
         child: child);
     return Card(
+      color: color,
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       elevation: showShadow ? 2 : 0,

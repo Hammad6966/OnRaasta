@@ -153,7 +153,7 @@ void main() {
           : Future.value(apiResponse(savedJob(accepted: true)));
       final accept = tester
           .widget<OnRaastaButton>(
-              button(fromProfile ? 'Accept This Bid →' : 'Accept Bid'))
+              button(fromProfile ? 'Accept This Bid →' : 'Select Offer'))
           .onPressed!;
       accept();
       accept();
@@ -177,7 +177,7 @@ void main() {
       expect(find.byKey(const Key('confirmed-total')), findsOneWidget);
       expect(find.text('Live location unavailable'), findsOneWidget);
       await tester.pump(const Duration(minutes: 2));
-      expect(find.text('Booking Confirmed'),
+      expect(find.text('Mechanic assigned'),
           findsOneWidget); // No fake arrival/navigation.
       await finish(tester);
     });
@@ -197,7 +197,7 @@ void main() {
             ? apiResponse(null, status: status, success: false)
             : apiResponse([bidJson(populated: true, status: 'declined')]);
         await tester
-            .tap(button(fromProfile ? 'Accept This Bid →' : 'Accept Bid'));
+            .tap(button(fromProfile ? 'Accept This Bid →' : 'Select Offer'));
         await tester.pumpAndSettle();
         expect(received, null);
         if (status == 401) {
@@ -283,7 +283,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Cheap unrated')).dy,
         lessThan(tester.getTopLeft(find.text('Fast premium')).dy));
-    expect(find.textContaining('bid ID order'), findsOneWidget);
+    expect(find.text('Recommendations unavailable'), findsOneWidget);
     await tester.tap(find.text('Cheapest'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Cheap unrated')).dy,

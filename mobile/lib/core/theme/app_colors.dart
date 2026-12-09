@@ -18,15 +18,19 @@ class AppColors {
   static const Color darkWarning = Color(0xFFF59E0B);
 
   // ── Light theme ─────────────────────────────────────────────────────────────
-  static const Color lightBg = Color(0xFFF8FAFC);
+  static const Color lightBg = Color(0xFFFFFFFF);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightSurfaceVariant = Color(0xFFF1F5F9);
-  static const Color lightPrimary = Color(0xFF1D4ED8);
-  static const Color lightAccent = Color(0xFFAB4B13);
+  static const Color lightSurfaceVariant = Color(0xFFF8FAFC);
+  static const Color lightPrimary = Color(0xFF2563EB);
+  static const Color deepBlue = Color(0xFF1D4ED8);
+  static const Color lightAccent = Color(0xFFF97316);
+  static const Color lightBlueCard = Color(0xFFEAF1FF);
+  static const Color lightOrangeCard = Color(0xFFFFF0E2);
+  static const Color orangeInk = Color(0xFF9A3412);
   static const Color lightBorder = Color(0xFFE2E8F0);
   static const Color lightTextPrimary = Color(0xFF0F172A);
-  static const Color lightTextSecondary = Color(0xFF52647A);
-  static const Color lightSuccess = Color(0xFF087A50);
+  static const Color lightTextSecondary = Color(0xFF64748B);
+  static const Color lightSuccess = Color(0xFF16A34A);
   static const Color lightError = Color(0xFFDC2626);
   static const Color lightWarning = Color(0xFF94520A);
 }

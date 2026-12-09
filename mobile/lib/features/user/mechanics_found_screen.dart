@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/onraasta_button.dart';
-import '../../core/widgets/skill_chip.dart';
+import '../../core/widgets/onraasta_card.dart';
 import '../../services/auth_service.dart';
 
 import '../../models/bid_model.dart';
@@ -199,7 +199,6 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
     };
 
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -225,14 +224,22 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Wrap(spacing: 8, runSpacing: 4, children: [
-              for (var index = 0; index < _tabLabels.length; index++)
-                ChoiceChip(
-                  label: Text(_tabLabels[index]),
-                  selected: _selectedTab == index,
-                  onSelected: (_) => setState(() => _selectedTab = index),
-                ),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sort offers',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  for (var index = 0; index < _tabLabels.length; index++)
+                    ChoiceChip(
+                      label: Text(_tabLabels[index]),
+                      selected: _selectedTab == index,
+                      onSelected: (_) => setState(() => _selectedTab = index),
+                    ),
+                ]),
+              ],
+            ),
           ),
           if (textValue(widget.job['faultClass'] ??
                   objectMap(widget.job['aiDiagnosis'])['fault_class'])
@@ -247,35 +254,34 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
                   Text('This request expired before a mechanic was assigned.'),
             ),
           if (!_requestExpired && _selectedTab == 0 && _bids.isNotEmpty)
-            Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                          _recommendations.loading
-                              ? 'Calculating ranking. Offers remain available in bid ID order.'
-                              : _recommendations.error ??
-                                  (_recommendations.rankings.isEmpty
-                                      ? 'No eligible offers ranked. Offers shown in bid ID order.'
-                                      : 'Ranked by skill, straight-line distance band, review-backed rating and bid price. Unranked offers follow in bid ID order.'),
-                          style: TextStyle(
-                              color: _recommendations.error == null
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.darkWarning,
-                              fontSize: 12)),
-                      if (_recommendations.truncated)
-                        const Text(
-                            'Ranking covers a bounded candidate snapshot; additional offers may be unranked.',
-                            style: TextStyle(
-                                color: AppColors.darkTextSecondary,
-                                fontSize: 12)),
-                      if (!_recommendations.loading)
-                        TextButton(
-                            onPressed: _recommendations.refresh,
-                            child: const Text('Retry Ranking')),
-                    ])),
+            ExpansionTile(
+              title: const Text('How offers are ranked'),
+              subtitle: _recommendations.loading
+                  ? const Text('Updating recommendations')
+                  : _recommendations.error != null
+                      ? const Text('Recommendations unavailable')
+                      : null,
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_recommendations.error ??
+                    'Recommendations compare skills, distance, reviews and price. Other offers are still available below.'),
+                if (_recommendations.truncated)
+                  const Text('Some offers arrived after the comparison.'),
+                if (!_recommendations.loading && _recommendations.error == null)
+                  TextButton(
+                    onPressed: _recommendations.refresh,
+                    child: const Text('Retry Ranking'),
+                  ),
+              ],
+            ),
+          if (!_requestExpired &&
+              _selectedTab == 0 &&
+              _bids.isNotEmpty &&
+              _recommendations.error != null)
+            TextButton(
+                onPressed: _recommendations.refresh,
+                child: const Text('Retry Ranking')),
           if (_controller.loading) const LinearProgressIndicator(),
           if (_controller.error != null)
             Padding(
@@ -352,137 +358,137 @@ class _BidCard extends StatelessWidget {
     final visibleSkills =
         (recommendation?.skills ?? bid.skills).take(2).toList();
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.darkSurface,
-        border: Border.all(color: AppColors.darkBorder),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          // ── Top row: avatar + info + price ─────────────────────────────────
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Avatar
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: AppColors.darkPrimary,
-                child: Text(
-                  initials,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Syne',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+    final colors = Theme.of(context).colorScheme;
+    final verification = bid.cnicVerified
+        ? 'Identity verified'
+        : bid.cnicStatusLabel != 'Unavailable'
+            ? bid.cnicStatusLabel
+            : bid.isApproved == true
+                ? 'Approved mechanic'
+                : 'Verification unavailable';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: OnRaastaCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Top row: avatar + info + price ─────────────────────────────────
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Avatar
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: AppColors.darkPrimary,
+                  child: Text(
+                    initials,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontFamily: 'Syne',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
 
-              // Name + rating + skills
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      bid.mechanicName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: 'Syne',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
+                // Name + rating + skills
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bid.mechanicName,
+                        style: typography.titleLarge,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 4,
-                      children: [
-                        const Icon(Icons.star_rounded,
-                            color: AppColors.darkAccent, size: 14),
-                        Text(recommendation?.ratingLabel ?? bid.ratingLabel,
-                            style: typography.bodySmall),
-                      ],
-                    ),
-                    if (visibleSkills.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: visibleSkills
-                            .map((s) => SkillChip(label: s))
-                            .toList(),
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
+                        children: [
+                          const Icon(Icons.star_rounded,
+                              color: AppColors.darkAccent, size: 14),
+                          Text(recommendation?.ratingLabel ?? bid.ratingLabel,
+                              style: typography.bodySmall),
+                        ],
                       ),
+                      const SizedBox(height: 6),
+                      Text(verification,
+                          style: typography.bodySmall?.copyWith(
+                            color: bid.cnicVerified ? colors.secondary : null,
+                          )),
                     ],
-                  ],
+                  ),
                 ),
-              ),
 
-              if (bid.isNew)
-                const Icon(Icons.fiber_new_rounded,
-                    color: AppColors.darkAccent, semanticLabel: 'New offer'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(bid.priceLabel, style: typography.titleLarge),
-                Text(bid.etaLabel, style: typography.bodySmall),
+                if (bid.isNew)
+                  const Icon(Icons.fiber_new_rounded,
+                      color: AppColors.darkAccent, semanticLabel: 'New offer'),
               ],
             ),
-          ),
-          if (bid.estimatedBookingAt case final estimate?)
-            Text('Estimated booking time: ${localBookingTime(estimate)}',
-                style: const TextStyle(
-                    color: AppColors.darkTextSecondary, fontSize: 12)),
-          if (recommendation != null) ...[
-            const SizedBox(height: 8),
-            Text(
-                'Within ${recommendation!.distanceKm.toStringAsFixed(1)} km straight-line (presence snapshot)',
-                style: const TextStyle(
-                    color: AppColors.darkTextSecondary, fontSize: 12)),
-            if (explain)
-              Text(recommendation!.explanation,
-                  style: const TextStyle(
-                      color: AppColors.darkTextSecondary, fontSize: 12)),
-          ],
-          const SizedBox(height: 12),
-          const Divider(color: AppColors.darkBorder, height: 1),
-          const SizedBox(height: 12),
-
-          // ── Action buttons ──────────────────────────────────────────────────
-          Row(
-            children: [
-              Expanded(
-                child: OnRaastaButton(
-                  label: 'View Profile',
-                  isPrimary: false,
-                  onPressed: onViewProfile,
-                ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(16),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OnRaastaButton(
-                  label: bid.status == 'accepted'
-                      ? 'View Booking'
-                      : bid.status == 'pending'
-                          ? 'Accept Bid'
-                          : bid.status ?? 'Unavailable',
-                  isLoading: isAccepting,
-                  onPressed: onAccept,
-                ),
+              child: Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(bid.priceLabel, style: typography.headlineSmall),
+                  Text(bid.etaLabel, style: typography.bodyMedium),
+                ],
               ),
+            ),
+            const SizedBox(height: 12),
+            if (bid.estimatedBookingAt case final estimate?)
+              Text('Estimated booking time: ${localBookingTime(estimate)}',
+                  style: typography.bodyMedium),
+            if (recommendation case final match?) ...[
+              const SizedBox(height: 8),
+              Text(
+                  'Within ${match.distanceKm.toStringAsFixed(1)} km in a straight line',
+                  style: typography.bodySmall),
+              if (explain)
+                Text(
+                    match.matchedSkills.isEmpty
+                        ? 'No matching skills listed'
+                        : 'Matching skills: ${match.matchedSkills.join(', ')}',
+                    style: typography.bodySmall),
             ],
-          ),
-        ],
+            if (visibleSkills.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('Skills: ${visibleSkills.join(', ')}',
+                  style: typography.bodySmall),
+            ],
+            const SizedBox(height: 16),
+            Divider(color: colors.outlineVariant, height: 1),
+            const SizedBox(height: 16),
+
+            // ── Action buttons ──────────────────────────────────────────────────
+            OnRaastaButton(
+              label: bid.status == 'accepted'
+                  ? 'View Booking'
+                  : bid.status == 'pending'
+                      ? 'Select Offer'
+                      : bid.status ?? 'Unavailable',
+              isLoading: isAccepting,
+              onPressed: onAccept,
+            ),
+            const SizedBox(height: 10),
+            OnRaastaButton(
+              label: 'View Profile',
+              isPrimary: false,
+              onPressed: onViewProfile,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -494,12 +500,13 @@ class _EmptyState extends StatelessWidget {
   final VoidCallback onRefresh;
   const _EmptyState({required this.onRefresh});
   @override
-  Widget build(BuildContext context) => Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('No bids yet. New offers will appear here.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                color: AppColors.darkTextSecondary, fontFamily: 'DM Sans')),
-        TextButton(onPressed: onRefresh, child: const Text('Refresh bids')),
-      ]));
+  Widget build(BuildContext context) => SectionEmptyState(
+        icon: Icons.handyman_outlined,
+        title: 'No bids yet',
+        message: 'New mechanic offers will appear here.',
+        action: OutlinedButton(
+          onPressed: onRefresh,
+          child: const Text('Refresh bids'),
+        ),
+      );
 }

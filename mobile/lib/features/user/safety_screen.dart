@@ -321,17 +321,9 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
     );
   }
 
-  Widget _section(String title, List<Widget> children) => Card(
-        margin: const EdgeInsets.only(top: 12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SectionHeading(title),
-            const SizedBox(height: 8),
-            ...children,
-          ]),
-        ),
+  Widget _section(String title, List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: SectionCard(title, children: children),
       );
 }
 

@@ -85,7 +85,7 @@ class _ObdPanelScreenState extends ConsumerState<ObdPanelScreen>
       appBar: AppBar(title: const Text('OBD-II diagnostics')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(UiMetrics.gutter),
           children: [
             if (controller.simulated)
               const Card(
@@ -94,72 +94,74 @@ class _ObdPanelScreenState extends ConsumerState<ObdPanelScreen>
                 title: Text('SIMULATED — no vehicle connected'),
               )),
             OnRaastaCard(
+                color: colors.primaryContainer,
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  SectionHeading(
-                      switch (status) {
-                        ObdStatus.idle => 'Disconnected',
-                        ObdStatus.scanning => 'Scanning for BLE devices…',
-                        ObdStatus.connecting =>
-                          'Connecting to ${controller.selected?.name}…',
-                        ObdStatus.connected =>
-                          '${controller.simulated ? 'Simulated adapter' : 'Adapter connected'}: ${controller.selected?.name}',
-                        ObdStatus.disconnecting => 'Disconnecting…',
-                        ObdStatus.error => 'Adapter unavailable',
-                      },
-                      description:
-                          'ELM327-compatible BLE adapters only. Readings stay on this device.',
-                      action: IconTile(active
-                          ? Icons.bluetooth_connected
-                          : Icons.bluetooth)),
-                  const SizedBox(height: 12),
-                  if (working)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: LinearProgressIndicator(
-                          semanticsLabel: 'Adapter operation in progress'),
-                    ),
-                  if (controller.notice case final notice?)
-                    Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          notice,
-                          style: TextStyle(
-                              color: status == ObdStatus.error
-                                  ? colors.error
-                                  : null),
-                        )),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (available)
-                        FilledButton.icon(
-                          onPressed: controller.scan,
-                          icon: const Icon(Icons.bluetooth_searching),
-                          label: const Text('Scan for adapters'),
+                      SectionHeading(
+                          switch (status) {
+                            ObdStatus.idle => 'Disconnected',
+                            ObdStatus.scanning => 'Scanning for BLE devices…',
+                            ObdStatus.connecting =>
+                              'Connecting to ${controller.selected?.name}…',
+                            ObdStatus.connected =>
+                              '${controller.simulated ? 'Simulated adapter' : 'Adapter connected'}: ${controller.selected?.name}',
+                            ObdStatus.disconnecting => 'Disconnecting…',
+                            ObdStatus.error => 'Adapter unavailable',
+                          },
+                          description:
+                              'ELM327-compatible BLE adapters only. Readings stay on this device.',
+                          action: IconTile(active
+                              ? Icons.bluetooth_connected
+                              : Icons.bluetooth)),
+                      const SizedBox(height: 12),
+                      if (working)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: LinearProgressIndicator(
+                              semanticsLabel: 'Adapter operation in progress'),
                         ),
-                      if (!available && status != ObdStatus.disconnecting)
-                        OutlinedButton(
-                          onPressed: () => controller.disconnect(
-                              clearDevices: status == ObdStatus.scanning),
-                          child: Text(status == ObdStatus.scanning
-                              ? 'Stop scan'
-                              : 'Disconnect'),
-                        ),
-                      TextButton.icon(
-                        onPressed: status == ObdStatus.connecting ||
-                                status == ObdStatus.disconnecting
-                            ? null
-                            : () => _editSettings(!active),
-                        icon: const Icon(Icons.settings_outlined),
-                        label: Text(
-                            active ? 'Alert settings' : 'Adapter and alerts'),
+                      if (controller.notice case final notice?)
+                        Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              notice,
+                              style: TextStyle(
+                                  color: status == ObdStatus.error
+                                      ? colors.error
+                                      : null),
+                            )),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (available)
+                            FilledButton.icon(
+                              onPressed: controller.scan,
+                              icon: const Icon(Icons.bluetooth_searching),
+                              label: const Text('Scan for adapters'),
+                            ),
+                          if (!available && status != ObdStatus.disconnecting)
+                            OutlinedButton(
+                              onPressed: () => controller.disconnect(
+                                  clearDevices: status == ObdStatus.scanning),
+                              child: Text(status == ObdStatus.scanning
+                                  ? 'Stop scan'
+                                  : 'Disconnect'),
+                            ),
+                          TextButton.icon(
+                            onPressed: status == ObdStatus.connecting ||
+                                    status == ObdStatus.disconnecting
+                                ? null
+                                : () => _editSettings(!active),
+                            icon: const Icon(Icons.settings_outlined),
+                            label: Text(active
+                                ? 'Alert settings'
+                                : 'Adapter and alerts'),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ])),
+                    ])),
             if (available || status == ObdStatus.scanning)
               for (final device in controller.devices)
                 Card(
@@ -182,14 +184,18 @@ class _ObdPanelScreenState extends ConsumerState<ObdPanelScreen>
               final twoColumns = constraints.maxWidth >= 320 &&
                   MediaQuery.textScalerOf(context).scale(14) <= 21;
               final width = twoColumns
-                  ? (constraints.maxWidth - 8) / 2
+                  ? (constraints.maxWidth - 12) / 2
                   : constraints.maxWidth;
-              return Wrap(spacing: 8, runSpacing: 8, children: [
+              return Wrap(spacing: 12, runSpacing: 12, children: [
                 for (final signal in ObdSignal.values)
                   SizedBox(
                       width: width,
                       child: OnRaastaCard(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(18),
+                        color: signal == ObdSignal.coolant ||
+                                signal == ObdSignal.voltage
+                            ? colors.secondaryContainer
+                            : colors.surface,
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

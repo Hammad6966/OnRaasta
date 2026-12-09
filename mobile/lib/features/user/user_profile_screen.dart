@@ -12,6 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../core/widgets/onraasta_card.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../services/auth_service.dart';
@@ -214,7 +215,6 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -241,42 +241,28 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               ),
 
               // ── Avatar ───────────────────────────────────────────────────────
-              Center(
-                  child: ProfileAvatar(
+              OnRaastaCard(
+                padding: const EdgeInsets.all(20),
+                child: Column(children: [
+                  Center(
+                    child: ProfileAvatar(
                       userId: _profile.user?['_id'] as String?,
                       name: _profile.user?['name'] as String? ?? '',
                       revision: objectMap(_profile.user?['photo'])['fileId'],
-                      onChanged: _profile.load)),
-
-              const SizedBox(height: 16),
-
-              // ── Name + phone + badge ─────────────────────────────────────────
-              Center(
-                  child: Text(_userName.isNotEmpty ? _userName : 'User',
-                      style: GoogleFonts.syne(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white))),
-              const SizedBox(height: 4),
-              if (_userPhone.isNotEmpty)
-                Center(
-                    child: Text('+92 $_userPhone',
-                        style: GoogleFonts.dmSans(
-                            fontSize: 14, color: const Color(0xFF94A3B8)))),
-              const SizedBox(height: 8),
-              Center(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0x1A2563EB),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.darkPrimary),
+                      onChanged: _profile.load,
+                    ),
                   ),
-                  child: Text('Driver',
-                      style: GoogleFonts.dmSans(
-                          fontSize: 13, color: AppColors.darkPrimary)),
-                ),
+                  const SizedBox(height: 14),
+                  Text(_userName.isNotEmpty ? _userName : 'User',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall),
+                  if (_userPhone.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('+92 $_userPhone'),
+                  ],
+                  const SizedBox(height: 6),
+                  const Text('Driver'),
+                ]),
               ),
 
               const SizedBox(height: 24),
@@ -291,164 +277,143 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     onPressed: _profile.load, child: const Text('Retry')),
               ],
               if (_profile.user != null) ...[
-                if (objectMap(_profile.user!['statistics'])['completedJobs'] !=
-                    null) ...[
-                  Text(
-                      'Completed jobs: ${objectMap(_profile.user!['statistics'])['completedJobs']}',
-                      style:
-                          const TextStyle(color: AppColors.darkTextSecondary)),
-                  Text(
-                      'Booked completed amount: ${pkr(objectMap(_profile.user!['statistics'])['pricedJobs'] == 0 && (objectMap(_profile.user!['statistics'])['unpricedJobs'] as int? ?? 0) > 0 ? null : objectMap(_profile.user!['statistics'])['grossMinor'])}',
-                      style:
-                          const TextStyle(color: AppColors.darkTextSecondary)),
-                  if ((objectMap(_profile.user!['statistics'])['unpricedJobs']
-                              as int? ??
-                          0) >
-                      0)
-                    const Text(
-                        'Some historical prices are unavailable; totals include priced jobs only.',
-                        style: TextStyle(color: AppColors.darkWarning)),
-                ],
-                if (_profile.user!['email'] != null)
-                  Center(
-                      child: Text(_profile.user!['email'],
-                          style: const TextStyle(
-                              color: AppColors.darkTextSecondary))),
-                Center(
-                    child: Text(
-                        _profile.user!['isVerified'] == true
-                            ? 'Phone verified'
-                            : 'Phone verification pending',
+                SectionCard('Account', children: [
+                  if (objectMap(
+                          _profile.user!['statistics'])['completedJobs'] !=
+                      null) ...[
+                    Text(
+                        'Completed jobs: ${objectMap(_profile.user!['statistics'])['completedJobs']}',
                         style: const TextStyle(
-                            color: AppColors.darkTextSecondary))),
-                Center(
-                    child: TextButton(
-                        onPressed: _profile.saving ? null : _editAccount,
-                        child: const Text('Edit Profile'))),
-                const _SectionLabel('MY VEHICLES'),
-                if (_profile.vehicles.isEmpty)
-                  const Text('No vehicles saved.',
-                      style: TextStyle(color: AppColors.darkTextSecondary)),
-                for (final v in _profile.vehicles)
-                  Card(
-                      color: AppColors.darkSurface,
-                      child: ListTile(
-                        leading: const Icon(Icons.directions_car,
-                            color: AppColors.darkPrimary),
-                        title: Text('${v['make'] ?? ''} ${v['model'] ?? ''}',
-                            style: const TextStyle(color: Colors.white)),
-                        subtitle: Text(
-                            '${v['plate']} ? ${v['year'] ?? ''} ${v['color'] ?? ''}${v['isPrimary'] == true ? ' ? Primary' : ''}',
-                            style: const TextStyle(
-                                color: AppColors.darkTextSecondary)),
-                        trailing: PopupMenuButton<String>(
-                            enabled: !_profile.saving,
-                            onSelected: (a) => _vehicleAction(v, a),
-                            itemBuilder: (_) => [
+                            color: AppColors.darkTextSecondary)),
+                    Text(
+                        'Booked completed amount: ${pkr(objectMap(_profile.user!['statistics'])['pricedJobs'] == 0 && (objectMap(_profile.user!['statistics'])['unpricedJobs'] as int? ?? 0) > 0 ? null : objectMap(_profile.user!['statistics'])['grossMinor'])}',
+                        style: const TextStyle(
+                            color: AppColors.darkTextSecondary)),
+                    if ((objectMap(_profile.user!['statistics'])['unpricedJobs']
+                                as int? ??
+                            0) >
+                        0)
+                      const Text(
+                          'Some historical prices are unavailable; totals include priced jobs only.',
+                          style: TextStyle(color: AppColors.darkWarning)),
+                  ],
+                  if (_profile.user!['email'] != null)
+                    Center(child: Text(_profile.user!['email'])),
+                  Center(
+                      child: Text(_profile.user!['isVerified'] == true
+                          ? 'Phone verified'
+                          : 'Phone verification pending')),
+                  Center(
+                      child: TextButton(
+                          onPressed: _profile.saving ? null : _editAccount,
+                          child: const Text('Edit Profile'))),
+                ]),
+                const SizedBox(height: 16),
+                SectionCard('My vehicles', children: [
+                  if (_profile.vehicles.isEmpty)
+                    const Text('No vehicles saved.'),
+                  for (final v in _profile.vehicles)
+                    Card(
+                        child: ListTile(
+                      leading: const Icon(Icons.directions_car,
+                          color: AppColors.darkPrimary),
+                      title: Text('${v['make'] ?? ''} ${v['model'] ?? ''}'),
+                      subtitle: Text(
+                          '${v['plate']} ? ${v['year'] ?? ''} ${v['color'] ?? ''}${v['isPrimary'] == true ? ' ? Primary' : ''}'),
+                      trailing: PopupMenuButton<String>(
+                          enabled: !_profile.saving,
+                          onSelected: (a) => _vehicleAction(v, a),
+                          itemBuilder: (_) => [
+                                const PopupMenuItem(
+                                    value: 'edit', child: Text('Edit')),
+                                if (v['isPrimary'] != true)
                                   const PopupMenuItem(
-                                      value: 'edit', child: Text('Edit')),
-                                  if (v['isPrimary'] != true)
-                                    const PopupMenuItem(
-                                        value: 'primary',
-                                        child: Text('Make Primary')),
-                                  const PopupMenuItem(
-                                      value: 'delete', child: Text('Delete')),
-                                ]),
-                      )),
-                _DashedAddCard(
-                    icon: Icons.add,
-                    iconColor: AppColors.darkPrimary,
-                    label: 'Add Vehicle',
-                    labelColor: AppColors.darkPrimary,
-                    onTap: () {
-                      if (!_profile.saving) _editVehicle();
-                    }),
-                const SizedBox(height: 24),
-                const _SectionLabel('EMERGENCY CONTACTS'),
-                const Text(
-                    'Use Safety to call, text or share a message with your saved contacts.',
-                    style: TextStyle(color: AppColors.darkTextSecondary)),
-                if (_contacts.isEmpty)
-                  const Text('No contacts saved.',
-                      style: TextStyle(color: AppColors.darkTextSecondary)),
-                for (var i = 0; i < _contacts.length; i++)
-                  Card(
-                      color: AppColors.darkSurface,
-                      child: ListTile(
-                        onTap: _profile.saving ? null : () => _editContact(i),
-                        leading: const Icon(Icons.emergency,
-                            color: AppColors.darkError),
-                        title: Text(_contacts[i]['name'] ?? '',
-                            style: const TextStyle(color: Colors.white)),
-                        subtitle: Text(
-                            [
-                              _contacts[i]['phone'] ?? '',
-                              if (textValue(_contacts[i]['relationship'])
-                                  case final relationship?)
-                                relationship,
-                            ].join(' · '),
-                            style: const TextStyle(
-                                color: AppColors.darkTextSecondary)),
-                        trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: _profile.saving
-                                ? null
-                                : () => _removeContact(i)),
-                      )),
-                _DashedAddCard(
-                    icon: Icons.add,
-                    iconColor: AppColors.darkError,
-                    label: 'Add Emergency Contact',
-                    labelColor: AppColors.darkError,
-                    onTap: () {
-                      if (_profile.saving) return;
-                      if (_contacts.length < 5) {
-                        _editContact();
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                            content: Text(
-                                'You can save up to five emergency contacts.')));
-                      }
-                    }),
+                                      value: 'primary',
+                                      child: Text('Make Primary')),
+                                const PopupMenuItem(
+                                    value: 'delete', child: Text('Delete')),
+                              ]),
+                    )),
+                  _DashedAddCard(
+                      icon: Icons.add,
+                      iconColor: AppColors.darkPrimary,
+                      label: 'Add Vehicle',
+                      labelColor: AppColors.darkPrimary,
+                      onTap: () {
+                        if (!_profile.saving) _editVehicle();
+                      }),
+                ]),
+                const SizedBox(height: 16),
+                SectionCard('Emergency contacts', children: [
+                  const Text(
+                      'Use Safety to call, text or share a message with your saved contacts.'),
+                  if (_contacts.isEmpty) const Text('No contacts saved.'),
+                  for (var i = 0; i < _contacts.length; i++)
+                    Card(
+                        child: ListTile(
+                      onTap: _profile.saving ? null : () => _editContact(i),
+                      leading: const Icon(Icons.emergency,
+                          color: AppColors.darkError),
+                      title: Text(_contacts[i]['name'] ?? ''),
+                      subtitle: Text([
+                        _contacts[i]['phone'] ?? '',
+                        if (textValue(_contacts[i]['relationship'])
+                            case final relationship?)
+                          relationship,
+                      ].join(' · ')),
+                      trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed:
+                              _profile.saving ? null : () => _removeContact(i)),
+                    )),
+                  _DashedAddCard(
+                      icon: Icons.add,
+                      iconColor: AppColors.darkError,
+                      label: 'Add Emergency Contact',
+                      labelColor: AppColors.darkError,
+                      onTap: () {
+                        if (_profile.saving) return;
+                        if (_contacts.length < 5) {
+                          _editContact();
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'You can save up to five emergency contacts.')));
+                        }
+                      }),
+                ]),
+                const SizedBox(height: 16),
               ],
               const SizedBox(height: 24),
-              const _SectionLabel('SETTINGS'),
-              const SizedBox(height: 8),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.bluetooth_searching),
-                  title: const Text('OBD-II diagnostics'),
-                  subtitle: const Text('Read vehicle data with a BLE adapter'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/obd-diagnostics'),
-                ),
-              ),
-              ...[
-                (Icons.notifications, 'Push notifications (deferred)'),
-                (Icons.language, 'Language'),
-                (Icons.help, 'Help & Support'),
-                (Icons.info, 'About OnRaasta'),
-              ].map((item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.darkBorder),
-                      ),
-                      child: Row(children: [
-                        Icon(item.$1, color: AppColors.darkPrimary, size: 20),
-                        const SizedBox(width: 12),
-                        Text(item.$2,
-                            style: GoogleFonts.dmSans(
-                                fontSize: 14, color: Colors.white)),
-                        const Spacer(),
-                        const Icon(Icons.chevron_right,
-                            color: Color(0xFF94A3B8)),
-                      ]),
-                    ),
-                  )),
+              SectionCard('Shortcuts', children: [
+                ActionTile(
+                    icon: Icons.shield_outlined,
+                    title: 'Safety',
+                    onTap: () => context.push('/safety')),
+                ActionTile(
+                    icon: Icons.bluetooth_searching,
+                    title: 'OBD-II diagnostics',
+                    subtitle: 'Check your vehicle with an adapter',
+                    onTap: () => context.push('/obd-diagnostics')),
+                ActionTile(
+                    icon: Icons.history_rounded,
+                    title: 'Job history',
+                    onTap: () => context.push('/job-history')),
+              ]),
+              const SizedBox(height: 16),
+              const SectionCard('Settings', children: [
+                ListTile(
+                    leading: Icon(Icons.notifications_outlined),
+                    title: Text('Push notifications (deferred)')),
+                ListTile(
+                    leading: Icon(Icons.language), title: Text('Language')),
+                ListTile(
+                    leading: Icon(Icons.help_outline),
+                    title: Text('Help & Support')),
+                ListTile(
+                    leading: Icon(Icons.info_outline),
+                    title: Text('About OnRaasta')),
+              ]),
 
               const SizedBox(height: 24),
               OnRaastaButton(
@@ -501,17 +466,5 @@ class _DashedAddCard extends StatelessWidget {
         ]),
       ),
     );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(text,
-        style: GoogleFonts.dmSans(
-            fontSize: 11, color: const Color(0xFF94A3B8), letterSpacing: 0.8));
   }
 }

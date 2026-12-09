@@ -117,7 +117,6 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -157,17 +156,17 @@ class _SignupScreenState extends State<SignupScreen> {
                   style: GoogleFonts.syne(
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.darkTextPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
 
                 const SizedBox(height: 8),
 
                 Text(
-                  'Join OnRaasta as a ${widget.role}',
+                  'Join OnRaasta as a ${widget.role == 'user' ? 'driver' : 'mechanic'}',
                   style: GoogleFonts.dmSans(
                     fontSize: 14,
-                    color: AppColors.darkTextSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
 
@@ -179,9 +178,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   controller: _nameController,
                   label: 'FULL NAME',
                   hint: 'Ahmad Khan',
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.person_outline,
-                    color: AppColors.darkTextSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     size: 20,
                   ),
                   validator: nameError,
@@ -201,9 +200,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   controller: _emailController,
                   label: 'EMAIL',
                   hint: 'ahmad@email.com',
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.email_outlined,
-                    color: AppColors.darkTextSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     size: 20,
                   ),
                   keyboardType: TextInputType.emailAddress,
@@ -218,9 +217,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   controller: _passwordController,
                   label: 'PASSWORD',
                   hint: 'Min 8 characters',
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.lock_outline,
-                    color: AppColors.darkTextSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     size: 20,
                   ),
                   obscureText: _obscurePassword,
@@ -231,7 +230,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       _obscurePassword
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      color: AppColors.darkTextSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       size: 20,
                     ),
                   ),
@@ -277,7 +276,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       'Already have an account? ',
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
-                        color: AppColors.darkTextSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     GestureDetector(
@@ -321,7 +320,7 @@ class _PhoneField extends StatelessWidget {
           style: GoogleFonts.dmSans(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: AppColors.darkTextSecondary,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             letterSpacing: 0.8,
           ),
         ),
@@ -334,16 +333,17 @@ class _PhoneField extends StatelessWidget {
               height: 52,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: AppColors.darkSurface,
+                color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.darkBorder),
+                border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant),
               ),
               alignment: Alignment.center,
               child: Text(
                 '+92',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: AppColors.darkTextSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -357,7 +357,7 @@ class _PhoneField extends StatelessWidget {
                 maxLength: 10,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 style: GoogleFonts.dmSans(
-                  color: AppColors.darkTextPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 14,
                 ),
                 decoration: InputDecoration(

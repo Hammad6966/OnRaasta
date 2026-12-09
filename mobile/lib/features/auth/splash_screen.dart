@@ -135,10 +135,10 @@ class _SplashScreenState extends State<SplashScreen> {
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.headlineLarge),
                               const SizedBox(height: 8),
-                              Text('Roadside assistance',
+                              Text('Roadside assistance when you need it',
                                   style: theme.textTheme.bodyLarge,
                                   textAlign: TextAlign.center),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 36),
                               if (_checking)
                                 const Center(
                                     child: CircularProgressIndicator(

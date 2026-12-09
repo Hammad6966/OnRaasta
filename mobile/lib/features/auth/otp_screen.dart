@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_logo.dart';
+import '../../core/widgets/screen_section.dart';
 import '../../services/api_service.dart';
 import '../../models/registration_challenge.dart';
 
@@ -227,7 +228,6 @@ class _OtpScreenState extends State<OtpScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -265,7 +265,7 @@ class _OtpScreenState extends State<OtpScreen> {
                 style: GoogleFonts.syne(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.darkTextPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
 
@@ -277,49 +277,51 @@ class _OtpScreenState extends State<OtpScreen> {
                     : 'Enter the 6-digit code requested for',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: AppColors.darkTextSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
               Text(
                 _maskedPhone,
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: AppColors.darkTextPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
 
               const SizedBox(height: 40),
 
-              // OTP boxes
-              TweenAnimationBuilder<double>(
-                key: ValueKey(_invalidAttempts),
-                tween: Tween(begin: 0, end: _invalidAttempts == 0 ? 0 : 1),
-                duration: const Duration(milliseconds: 300),
-                builder: (_, fraction, child) => Transform.translate(
-                  offset: Offset(
-                      math.sin(fraction * math.pi * 6) * (1 - fraction) * 10,
-                      0),
-                  child: child,
+              SectionCard('Verification code', children: [
+                // OTP boxes
+                TweenAnimationBuilder<double>(
+                  key: ValueKey(_invalidAttempts),
+                  tween: Tween(begin: 0, end: _invalidAttempts == 0 ? 0 : 1),
+                  duration: const Duration(milliseconds: 300),
+                  builder: (_, fraction, child) => Transform.translate(
+                    offset: Offset(
+                        math.sin(fraction * math.pi * 6) * (1 - fraction) * 10,
+                        0),
+                    child: child,
+                  ),
+                  child: Center(
+                      child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: Row(children: [
+                      for (var index = 0; index < 6; index++)
+                        Expanded(
+                            child: Padding(
+                          padding: EdgeInsets.only(right: index < 5 ? 5 : 0),
+                          child: _buildOtpBox(index),
+                        )),
+                    ]),
+                  )),
                 ),
-                child: Center(
-                    child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 340),
-                  child: Row(children: [
-                    for (var index = 0; index < 6; index++)
-                      Expanded(
-                          child: Padding(
-                        padding: EdgeInsets.only(right: index < 5 ? 5 : 0),
-                        child: _buildOtpBox(index),
-                      )),
-                  ]),
-                )),
-              ),
-              const SizedBox(height: 12),
-              Text(_expirySeconds == 0
-                  ? 'Code expired'
-                  : _unusable
-                      ? 'Request a new code to continue'
-                      : 'Code expires in ${_expirySeconds ~/ 60}:${(_expirySeconds % 60).toString().padLeft(2, '0')}'),
+                const SizedBox(height: 12),
+                Text(_expirySeconds == 0
+                    ? 'Code expired'
+                    : _unusable
+                        ? 'Request a new code to continue'
+                        : 'Code expires in ${_expirySeconds ~/ 60}:${(_expirySeconds % 60).toString().padLeft(2, '0')}'),
+              ]),
 
               const SizedBox(height: 40),
 

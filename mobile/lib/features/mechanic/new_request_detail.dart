@@ -166,7 +166,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                             textValue(location['address']) ??
                                 (pin == null
                                     ? 'Location preview unavailable'
-                                    : '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}'),
+                                    : 'Pinned breakdown location'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontFamily: 'DM Sans',

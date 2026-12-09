@@ -37,11 +37,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         constraints: const BoxConstraints(minHeight: 160),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.darkSurface,
+          color: isSelected
+              ? Color.alphaBlend(checkColor.withValues(alpha: .10),
+                  Theme.of(context).colorScheme.surface)
+              : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: isSelected
               ? Border.all(color: checkColor, width: 2)
-              : Border.all(color: AppColors.darkBorder, width: 1),
+              : Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,7 +73,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         style: GoogleFonts.syne(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.darkTextPrimary,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -78,7 +81,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         subtitle,
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
-                          color: AppColors.darkTextSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -107,7 +110,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       f,
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
-                        color: AppColors.darkTextSecondary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     )),
                   ],
@@ -167,7 +170,6 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     };
 
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
@@ -204,11 +206,11 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               const SizedBox(height: 32),
 
               Text(
-                'Who are you\njoining as?',
+                'How will you use OnRaasta?',
                 style: GoogleFonts.syne(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.darkTextPrimary,
+                  color: Theme.of(context).colorScheme.onSurface,
                   height: 1.2,
                 ),
               ),
@@ -219,7 +221,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 'Choose your role to get started',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: AppColors.darkTextSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
 

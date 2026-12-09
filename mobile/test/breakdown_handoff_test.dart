@@ -285,13 +285,27 @@ void main() {
         .setMockMessageHandler('flutter/assets', null);
   });
 
+  Future<void> goToStep(WidgetTester tester, int step) async {
+    var current = int.parse(tester
+        .widget<Text>(find.textContaining(RegExp(r'^Step [1-5] of 5$')))
+        .data![5]);
+    while (current != step) {
+      await tester.tap(find.text(current < step ? 'Continue' : 'Back'));
+      current += current < step ? 1 : -1;
+      await tester.pump();
+    }
+  }
+
   Future<Future<void> Function()> openReport(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
+    await goToStep(tester, 2);
     // Three characters avoid scheduling an unrelated diagnosis request.
     await tester.enterText(descriptionField, 'SOS');
-    final press =
-        tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).onPressed!;
+    final press = tester
+        .widget<OnRaastaButton>(
+            find.byType(OnRaastaButton, skipOffstage: false))
+        .onPressed!;
     return () async {
       press();
       await tester.pump(const Duration(milliseconds: 300));
@@ -315,6 +329,11 @@ void main() {
   }
 
   Future<void> tapVoice(WidgetTester tester, Finder control) async {
+    if (control.evaluate().isEmpty) {
+      for (var step = 1; step <= 5 && control.evaluate().isEmpty; step++) {
+        await goToStep(tester, step);
+      }
+    }
     await tester.ensureVisible(control);
     await tester.pumpAndSettle();
     await tester.tap(control);
@@ -328,6 +347,34 @@ void main() {
 
   String description(WidgetTester tester) =>
       tester.widget<TextField>(descriptionField).controller!.text;
+
+  testWidgets('narrow breakdown steps keep the draft with enlarged text',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp.router(
+      routerConfig: router,
+      builder: (context, child) => MediaQuery(
+        data:
+            MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.6)),
+        child: child!,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await goToStep(tester, 2);
+    await tester.ensureVisible(descriptionField);
+    await tester.enterText(descriptionField, 'SOS');
+    await goToStep(tester, 5);
+    expect(find.text('Review your request'), findsOneWidget);
+    expect(find.text('SOS'), findsOneWidget);
+    await goToStep(tester, 2);
+    expect(description(tester), 'SOS');
+    expect(adapter.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
 
   test('voice language choices use only exposed English and Urdu locales', () {
     expect(breakdownSpeechLanguages(['fr-FR', 'en_US']),
@@ -366,6 +413,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
     expect(diagnosis.texts, ['SOS\nCar will not start']);
+    await goToStep(tester, 4);
     expect(find.textContaining('Electrician'), findsOneWidget);
     expect(adapter.requests, isEmpty);
     await finish(tester);
@@ -475,10 +523,12 @@ void main() {
           'data': {'_id': 'corrected-request'}
         });
     final submit = await openReport(tester);
+    await goToStep(tester, 1);
     final map = tester.widget<GoogleMap>(find.byType(GoogleMap));
     map.markers.single.onDragEnd!(const LatLng(32.1, 73.1));
     await tester.pumpAndSettle();
     await tapVoice(tester, find.text('Retry GPS location'));
+    expect(find.textContaining('Breakdown location selected'), findsOneWidget);
     expect(
         tester
             .widget<GoogleMap>(find.byType(GoogleMap))
@@ -489,9 +539,16 @@ void main() {
     final address = find.byKey(const Key('breakdown-address'));
     await tester.ensureVisible(address);
     await tester.enterText(address, 'East bridge entrance');
-    tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).onPressed!();
+    tester
+        .widget<OnRaastaButton>(
+            find.byType(OnRaastaButton, skipOffstage: false))
+        .onPressed!();
     await tester.pumpAndSettle();
-    expect(find.text('Confirm breakdown location'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, 'Confirm breakdown location'),
+        findsOneWidget);
+    expect(find.text('Use the pinned location near East bridge entrance?'),
+        findsOneWidget);
+    expect(find.textContaining('32.100000'), findsNothing);
     expect(adapter.requests, isEmpty);
     await tester.tap(find.text('Adjust pin'));
     await tester.pumpAndSettle();
@@ -511,6 +568,7 @@ void main() {
           'data': {'_id': 'existing-request'}
         });
     final submit = await openReport(tester);
+    await goToStep(tester, 3);
     await tapVoice(tester, find.text('Add').first);
     files.rejectNext = true;
     await submit();
@@ -532,6 +590,7 @@ void main() {
     await tester.enterText(descriptionField, 'Engine does not crank');
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
+    await goToStep(tester, 4);
     expect(find.text('AI suggestion'), findsOneWidget);
     await submit();
     await tester.pumpAndSettle();
@@ -541,34 +600,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(adapter.requests.last.data['aiDiagnosis']['fault_class'],
         'dead_battery');
+    await goToStep(tester, 2);
     await tester.enterText(descriptionField, 'New symptom after editing');
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
+    await goToStep(tester, 4);
     expect(find.text('Confirm suggestion'), findsOneWidget);
     await finish(tester);
   });
 
-  testWidgets('pilot photo finding reaches job matching only after confirmation',
+  testWidgets(
+      'pilot photo finding reaches job matching only after confirmation',
       (tester) async {
     diagnosis.pilotPhotoOutcome = 'flat_detected';
     final submit = await openReport(tester);
     adapter.respond = (_) async => _jsonResponse({'success': false});
+    await goToStep(tester, 3);
     await tapVoice(tester, find.text('Add').first);
     await tapVoice(tester, find.text('Analyze photos'));
     expect(diagnosis.analyzedPhotos, 1);
     expect(diagnosis.estimateFaults, isEmpty);
     expect(find.textContaining('91% model score'), findsOneWidget);
+    await goToStep(tester, 5);
     await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.single.data, isNot(contains('faultClass')));
     await tapVoice(tester, find.text('Confirm flat tyre suggestion'));
     expect(diagnosis.estimateFaults, ['flat_tire']);
+    await goToStep(tester, 4);
     expect(find.textContaining('Indicative estimate: PKR 500'), findsOneWidget);
     await submit();
     await tester.pumpAndSettle();
     expect(adapter.requests.last.data['faultClass'], 'flat_tire');
     expect(adapter.requests.last.data['aiDiagnosis'], isNull);
     expect(adapter.requests.last.data, isNot(contains('photos')));
+    await goToStep(tester, 3);
     await tapVoice(tester, find.byIcon(Icons.close));
     expect(find.text('Remove confirmed photo suggestion'), findsNothing);
     await finish(tester);
@@ -582,6 +648,7 @@ void main() {
         (tester) async {
       diagnosis.pilotPhotoOutcome = outcome;
       await openReport(tester);
+      await goToStep(tester, 3);
       await tapVoice(tester, find.text('Add').first);
       await tapVoice(tester, find.text('Analyze photos'));
       expect(find.textContaining(message), findsOneWidget);
@@ -599,6 +666,7 @@ void main() {
           'success': true,
           'data': {'_id': 'manual-photo-job'}
         });
+    await goToStep(tester, 3);
     await tapVoice(tester, find.text('Add').first);
     await tapVoice(tester, find.text('Analyze photos'));
     expect(find.textContaining('Photo analysis unavailable'), findsOneWidget);
@@ -626,6 +694,7 @@ void main() {
       await tester.enterText(descriptionField, 'Air escaped from a tyre');
       await tester.pump(const Duration(milliseconds: 800));
       await tester.pumpAndSettle();
+      await goToStep(tester, 4);
       expect(
           find.textContaining(unavailable
               ? 'AI suggestion unavailable'
@@ -663,7 +732,10 @@ void main() {
               'The server returned an invalid job. Unable to find mechanics.'),
           findsOneWidget);
       expect(
-          tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).isLoading,
+          tester
+              .widget<OnRaastaButton>(
+                  find.byType(OnRaastaButton, skipOffstage: false))
+              .isLoading,
           isFalse);
       await finish(tester);
     });
@@ -721,7 +793,11 @@ void main() {
     await submit(); // Includes the asynchronous secure-storage lookup window.
     await waitForRequest(tester);
     expect(adapter.requests, hasLength(1));
-    expect(tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).isLoading,
+    expect(
+        tester
+            .widget<OnRaastaButton>(
+                find.byType(OnRaastaButton, skipOffstage: false))
+            .isLoading,
         isTrue);
     await submit();
     await tester.pump();
@@ -746,7 +822,11 @@ void main() {
     expect(receivedJob, isNull);
     expect(
         find.text('Failed to create job. Please try again.'), findsOneWidget);
-    expect(tester.widget<OnRaastaButton>(find.byType(OnRaastaButton)).isLoading,
+    expect(
+        tester
+            .widget<OnRaastaButton>(
+                find.byType(OnRaastaButton, skipOffstage: false))
+            .isLoading,
         isFalse);
     adapter.respond = (_) async => _jsonResponse({
           'success': true,
@@ -798,6 +878,7 @@ void main() {
     expect(adapter.requests, isEmpty);
     expect(receivedJob, isNull);
     expect(find.textContaining('Set a breakdown location'), findsOneWidget);
+    await goToStep(tester, 1);
     expect(find.text('Retry GPS location'), findsOneWidget);
     await tapVoice(tester, find.text('Enter coordinates'));
     await tester.enterText(

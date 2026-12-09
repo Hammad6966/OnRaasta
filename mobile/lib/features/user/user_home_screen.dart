@@ -7,8 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/onraasta_theme.dart';
-import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/map_dashboard.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/sos_button.dart';
@@ -175,7 +174,6 @@ class _UserHomeScreenState extends State<UserHomeScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final mapCenter = _userLocation ?? _lahoreFallback;
     final locationStatus = _locationLoading
         ? 'Checking your location…'
@@ -187,140 +185,185 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             };
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-              children: [
-                Row(children: [
-                  const OnRaastaLogo(),
-                  const SizedBox(width: 10),
-                  Expanded(
-                      child: Text.rich(
-                          TextSpan(text: 'On', children: [
-                            TextSpan(
-                                text: 'Raasta',
-                                style: TextStyle(color: colors.secondary)),
+      body: LayoutBuilder(builder: (context, bounds) {
+        final mapHeight =
+            (bounds.maxHeight * .59).clamp(235.0, 520.0).toDouble();
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            MapHero(
+              height: mapHeight,
+              map: GoogleMap(
+                initialCameraPosition:
+                    CameraPosition(target: mapCenter, zoom: 14),
+                markers: _markers,
+                myLocationButtonEnabled: false,
+                myLocationEnabled: false,
+                zoomControlsEnabled: false,
+                mapToolbarEnabled: false,
+                compassEnabled: false,
+                padding:
+                    const EdgeInsets.only(bottom: MapHero.attributionPadding),
+                onMapCreated: (controller) {
+                  _mapController = controller;
+                  if (_userLocation case final location?) {
+                    controller.animateCamera(
+                        CameraUpdate.newLatLngZoom(location, 14));
+                  }
+                },
+              ),
+              controls: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(
+                      child: MapSurface(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Row(children: [
+                            const OnRaastaLogo(size: 32),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        _userLocation == null
+                                            ? 'Location'
+                                            : 'Current location',
+                                        style: theme.textTheme.titleMedium),
+                                    Text(locationStatus,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall),
+                                    if (_locationLoading)
+                                      const LinearProgressIndicator(
+                                          semanticsLabel: 'Checking location'),
+                                  ]),
+                            ),
                           ]),
-                          style: theme.textTheme.titleLarge)),
-                  const NotificationBell(),
-                ]),
-                const SizedBox(height: UiMetrics.section),
-                Semantics(
-                    header: true,
-                    child: Text(
-                      _driverName == null
-                          ? 'Driver home'
-                          : 'Welcome, $_driverName',
-                      style: theme.textTheme.headlineMedium,
-                    )),
-                const SizedBox(height: 12),
-                Material(
-                  color: const Color(0xFF122B54),
-                  borderRadius: BorderRadius.circular(UiMetrics.radius),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => context.push('/report-breakdown'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Row(children: [
-                        const IconTile(Icons.car_crash_outlined,
-                            tint: Color(0xFFBDD3FF)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text('Request assistance',
-                                  style: theme.textTheme.titleLarge
-                                      ?.copyWith(color: Colors.white)),
-                              const SizedBox(height: 4),
-                              const Text(
-                                  'Report a breakdown and find nearby mechanics.',
-                                  style: TextStyle(
-                                      color: Color(0xFFD5E2FA), height: 1.35)),
-                            ])),
-                        const SizedBox(width: 6),
-                        const Icon(Icons.arrow_forward_rounded,
-                            color: Colors.white),
-                      ]),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                OnRaastaCard(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      SectionHeading('Emergency help',
-                          action: SosButton(
-                              onPressed: () => context.push('/safety'))),
-                      const SafetyShareIndicator(),
-                    ])),
-                const SizedBox(height: 12),
-                AssignmentPanel(
-                    controller: _assignments,
-                    onOpen: _openAssignment,
-                    margin: EdgeInsets.zero),
-                const SizedBox(height: UiMetrics.section),
-                const SectionHeading('Quick services'),
-                const SizedBox(height: 8),
-                const _QuickServices(),
-                const SizedBox(height: UiMetrics.section),
-                OnRaastaCard(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      SectionHeading('Nearby help',
-                          description: locationStatus,
-                          action: IconButton(
+                    const SizedBox(width: 8),
+                    const NotificationBell(),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        MapSurface(
+                          child: IconButton(
+                            constraints: const BoxConstraints(
+                                minWidth: 48, minHeight: 48),
                             tooltip: 'Refresh location and recenter',
                             onPressed: _locationLoading ? null : _recenter,
                             icon: const Icon(Icons.my_location_rounded),
-                          )),
-                      if (_locationLoading)
-                        const LinearProgressIndicator(
-                            semanticsLabel: 'Checking location'),
-                      const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          height: 210,
-                          child: GoogleMap(
-                            initialCameraPosition:
-                                CameraPosition(target: mapCenter, zoom: 14),
-                            markers: _markers,
-                            myLocationButtonEnabled: false,
-                            myLocationEnabled: false,
-                            zoomControlsEnabled: false,
-                            mapToolbarEnabled: false,
-                            compassEnabled: false,
-                            onMapCreated: (controller) {
-                              _mapController = controller;
-                              if (_userLocation case final location?) {
-                                controller.animateCamera(
-                                    CameraUpdate.newLatLngZoom(location, 14));
-                              }
-                            },
                           ),
                         ),
-                      ),
-                    ])),
-              ],
+                        SosButton(onPressed: () => context.push('/safety')),
+                      ]),
+                ],
+              ),
             ),
+            ListenableBuilder(
+              listenable: _assignments,
+              builder: (context, _) {
+                final hasActiveJob = _assignments.bookings.isNotEmpty;
+                final assignments = AssignmentPanel(
+                  controller: _assignments,
+                  onOpen: _openAssignment,
+                  margin: EdgeInsets.zero,
+                );
+                return MapActionSheet(children: [
+                  Text('How can we help?',
+                      style: theme.textTheme.headlineMedium),
+                  if (_driverName case final driverName?)
+                    Text('Welcome, $driverName'),
+                  const SizedBox(height: 16),
+                  DashboardAction(
+                    title: 'Request Assistance',
+                    description:
+                        'Tell us what happened and find a nearby mechanic.',
+                    icon: Icons.car_repair_rounded,
+                    tone: DashboardActionTone.primary,
+                    onTap: () => context.push('/report-breakdown'),
+                  ),
+                  const SizedBox(height: 18),
+                  const SafetyShareIndicator(),
+                  if (hasActiveJob) ...[
+                    assignments,
+                    const SizedBox(height: 18)
+                  ],
+                  DashboardAction(
+                    title: 'Safety',
+                    icon: Icons.shield_outlined,
+                    tone: DashboardActionTone.orange,
+                    onTap: () => context.push('/safety'),
+                  ),
+                  const SizedBox(height: 12),
+                  DashboardAction(
+                    title: 'Vehicle tools',
+                    icon: Icons.car_repair_outlined,
+                    onTap: () => _openVehicleTools(context),
+                  ),
+                  const SizedBox(height: 18),
+                  if (!hasActiveJob) assignments,
+                ]);
+              },
+            ),
+          ],
+        );
+      }),
+    );
+  }
+
+  Future<void> _openVehicleTools(BuildContext context) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SectionHeading('Vehicle tools'),
+              const SizedBox(height: 12),
+              ActionTile(
+                icon: Icons.monitor_heart_outlined,
+                title: 'OBD-II diagnostics',
+                onTap: () => Navigator.pop(context, '/obd-diagnostics'),
+              ),
+              const Divider(),
+              const SectionHeading('Common breakdowns',
+                  description: 'Start with a description you can edit.'),
+              for (final (icon, label, prefill) in _QuickServices.services)
+                ActionTile(
+                  icon: icon,
+                  title: label,
+                  onTap: () => Navigator.pop(context, prefill),
+                ),
+            ],
           ),
         ),
       ),
     );
+    if (!context.mounted || choice == null) return;
+    if (choice == '/obd-diagnostics') {
+      context.push(choice);
+    } else {
+      context.push('/report-breakdown', extra: {'prefill': choice});
+    }
   }
 }
 
-class _QuickServices extends StatelessWidget {
-  const _QuickServices();
-
+abstract final class _QuickServices {
   static const services = [
     (
       Icons.settings_outlined,
@@ -343,36 +386,4 @@ class _QuickServices extends StatelessWidget {
       'My car has run out of fuel'
     ),
   ];
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final theme = Theme.of(context);
-      final columns = constraints.maxWidth >= 520 ? 4 : 2;
-      final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (icon, label, prefill) in services)
-            SizedBox(
-                width: width,
-                child: OnRaastaCard(
-                  padding: const EdgeInsets.all(10),
-                  onTap: () => context
-                      .push('/report-breakdown', extra: {'prefill': prefill}),
-                  child: Row(children: [
-                    Icon(icon, size: 20, color: theme.colorScheme.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: Text(label, style: theme.textTheme.labelLarge)),
-                  ]),
-                )),
-        ]),
-        const SizedBox(height: 8),
-        TextButton.icon(
-            onPressed: () => context.push('/obd-diagnostics'),
-            icon: const Icon(Icons.monitor_heart_outlined),
-            label: const Text('OBD-II diagnostics')),
-      ]);
-    });
-  }
 }

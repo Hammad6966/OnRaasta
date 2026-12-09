@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/screen_section.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:onraasta/core/widgets/onraasta_button.dart';
@@ -199,58 +200,34 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
 
           // ── Map ────────────────────────────────────────────────────────────────
           AssignmentStateBanner(controller: _assignment),
-          SizedBox(
-            height: 220,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(16), bottom: Radius.circular(16)),
-              child: Stack(
-                children: [
-                  GoogleMap(
-                    initialCameraPosition:
-                        CameraPosition(target: center, zoom: 14),
-                    markers: _markers,
-                    myLocationEnabled: false,
-                    zoomControlsEnabled: false,
-                    mapToolbarEnabled: false,
-                    compassEnabled: false,
-                    onMapCreated: (c) async {
-                      _mapController = c;
-                      await c.setMapStyle(_darkMapStyle);
-                      if (_userPosition != null) {
-                        c.animateCamera(
-                            CameraUpdate.newLatLngZoom(_userPosition!, 14));
-                      }
-                    },
-                  ),
-                  // Mechanic label overlay
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xE6050A14),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFF1E3A5F)),
-                      ),
-                      child:
-                          const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.directions_car,
-                            color: Color(0xFFF97316), size: 14),
-                        SizedBox(width: 6),
-                        Text(
-                          'Live mechanic location unavailable',
-                          style: TextStyle(
-                              fontFamily: 'DM Sans',
-                              fontSize: 12,
-                              color: Colors.white),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: MapPanel(
+              height: (MediaQuery.sizeOf(context).height * .27)
+                  .clamp(140.0, 240.0)
+                  .toDouble(),
+              map: GoogleMap(
+                initialCameraPosition: CameraPosition(target: center, zoom: 14),
+                markers: _markers,
+                myLocationEnabled: false,
+                zoomControlsEnabled: false,
+                mapToolbarEnabled: false,
+                compassEnabled: false,
+                onMapCreated: (c) async {
+                  _mapController = c;
+                  await c.setMapStyle(_darkMapStyle);
+                  if (_userPosition != null) {
+                    c.animateCamera(
+                        CameraUpdate.newLatLngZoom(_userPosition!, 14));
+                  }
+                },
+              ),
+              footer: SectionHeading(
+                _userPosition == null
+                    ? 'Breakdown location unavailable'
+                    : 'Pinned breakdown location',
+                description:
+                    'Live mechanic location unavailable on this screen.',
               ),
             ),
           ),

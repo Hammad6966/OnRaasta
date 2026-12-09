@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../core/theme/app_colors.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import '../../services/assignment_service.dart';
@@ -181,16 +180,16 @@ class _JobChatScreenState extends State<JobChatScreen> {
     final fallbackName = widget.mechanic
         ? textValue(widget.booking.driver['name'])
         : widget.booking.bid.mechanicName;
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       appBar: AppBar(
           title:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_contactName ?? fallbackName ?? 'Job chat'),
             if (_contactPhone != null)
               Text(_contactPhone!,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.darkTextSecondary)),
+                  style:
+                      TextStyle(fontSize: 14, color: colors.onSurfaceVariant)),
           ]),
           actions: [
             IconButton(
@@ -200,9 +199,7 @@ class _JobChatScreenState extends State<JobChatScreen> {
                     : () => callAssignedPerson(context, widget.booking,
                         mechanic: widget.mechanic),
                 icon: const Icon(Icons.phone_rounded))
-          ],
-          backgroundColor: AppColors.darkSurface,
-          foregroundColor: Colors.white),
+          ]),
       body: SafeArea(
           child: Column(children: [
         if (_error != null)
@@ -213,10 +210,9 @@ class _JobChatScreenState extends State<JobChatScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : messages.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Text('No messages yet',
-                            style:
-                                TextStyle(color: AppColors.darkTextSecondary)))
+                            style: TextStyle(color: colors.onSurfaceVariant)))
                     : ListView.builder(
                         controller: _scroll,
                         padding: const EdgeInsets.all(16),
@@ -244,27 +240,27 @@ class _JobChatScreenState extends State<JobChatScreen> {
                                   horizontal: 14, vertical: 10),
                               decoration: BoxDecoration(
                                   color: mine
-                                      ? AppColors.darkPrimary
-                                      : AppColors.darkSurface,
+                                      ? colors.primaryContainer
+                                      : colors.surfaceContainerHighest,
                                   borderRadius: BorderRadius.circular(16),
                                   border: mine
                                       ? null
                                       : Border.all(
-                                          color: AppColors.darkBorder)),
+                                          color: colors.outlineVariant)),
                               child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     Text(message.text,
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontFamily: 'DM Sans')),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium),
                                     const SizedBox(height: 4),
                                     Text(
                                         DateFormat('d MMM, h:mm a').format(
                                             message.createdAt.toLocal()),
-                                        style: const TextStyle(
-                                            color: AppColors.darkTextSecondary,
-                                            fontSize: 11)),
+                                        style: TextStyle(
+                                            color: colors.onSurfaceVariant,
+                                            fontSize: 12)),
                                   ]),
                             ),
                           );
@@ -279,19 +275,18 @@ class _JobChatScreenState extends State<JobChatScreen> {
                       maxLines: 4,
                       minLines: 1,
                       enabled: !_loading && _senderId != null,
-                      style: const TextStyle(color: Colors.white),
                       decoration: InputDecoration(
                           hintText: 'Message',
                           counterText: '',
                           filled: true,
-                          fillColor: AppColors.darkSurface,
+                          fillColor: colors.surfaceContainerHighest,
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(20))))),
               IconButton(
                   tooltip: 'Send message',
-                  onPressed: _sending || _loading || _senderId == null ? null : _send,
-                  icon: const Icon(Icons.send_rounded,
-                      color: AppColors.darkPrimary)),
+                  onPressed:
+                      _sending || _loading || _senderId == null ? null : _send,
+                  icon: const Icon(Icons.send_rounded)),
             ])),
       ])),
     );

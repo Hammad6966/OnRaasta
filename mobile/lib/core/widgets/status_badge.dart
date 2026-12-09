@@ -24,15 +24,15 @@ class StatusBadge extends StatelessWidget {
       'accepted' ||
       'arrived' ||
       'completed' =>
-        dark ? AppColors.darkSuccess : AppColors.lightSuccess,
+        dark ? AppColors.darkSuccess : const Color(0xFF166534),
       'cancelled' || 'rejected' => theme.colorScheme.error,
       'expired' || 'declined' || _ => theme.colorScheme.onSurfaceVariant,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: .10),
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         _label,

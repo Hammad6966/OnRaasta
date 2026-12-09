@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/home_tab_scaffold.dart';
 import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/map_dashboard.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/theme/onraasta_theme.dart';
@@ -185,30 +186,24 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
       infoWindow: const InfoWindow(title: 'You'),
     );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(UiMetrics.radius),
-      child: SizedBox(
-        height: 190,
-        child: GoogleMap(
-          initialCameraPosition: CameraPosition(target: center, zoom: 14),
-          markers: _currentLocation == null ? {} : {marker},
-          myLocationEnabled: false,
-          myLocationButtonEnabled: false,
-          zoomControlsEnabled: false,
-          mapToolbarEnabled: false,
-          compassEnabled: false,
-          style: Theme.of(context).brightness == Brightness.dark
-              ? _darkMapStyle
-              : null,
-          onMapCreated: (controller) {
-            _mapController = controller;
-            if (_currentLocation case final location?) {
-              controller
-                  .animateCamera(CameraUpdate.newLatLngZoom(location, 14));
-            }
-          },
-        ),
-      ),
+    return GoogleMap(
+      initialCameraPosition: CameraPosition(target: center, zoom: 14),
+      markers: _currentLocation == null ? {} : {marker},
+      myLocationEnabled: false,
+      myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
+      mapToolbarEnabled: false,
+      compassEnabled: false,
+      padding: const EdgeInsets.only(bottom: MapHero.attributionPadding),
+      style: Theme.of(context).brightness == Brightness.dark
+          ? _darkMapStyle
+          : null,
+      onMapCreated: (controller) {
+        _mapController = controller;
+        if (_currentLocation case final location?) {
+          controller.animateCamera(CameraUpdate.newLatLngZoom(location, 14));
+        }
+      },
     );
   }
 
@@ -222,6 +217,9 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
     final canToggle =
         !_presence.busy && !_presence.loadingProfile && _presence.approved;
     return OnRaastaCard(
+      padding: const EdgeInsets.all(18),
+      color: theme.colorScheme.secondaryContainer,
+      borderColor: Colors.transparent,
       child: Row(children: [
         IconTile(
             _isOnline
@@ -233,7 +231,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_isOnline ? "You're Online" : "You're Offline",
-              style: theme.textTheme.titleMedium),
+              style: theme.textTheme.titleLarge),
           const SizedBox(height: 3),
           Text(
               _presence.loadingProfile
@@ -261,137 +259,121 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
     final busy =
         _presence.busy || _presence.loadingProfile || _presence.feedLoading;
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
-            child: CustomScrollView(slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                sliver: SliverToBoxAdapter(
-                    child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      const OnRaastaLogo(),
-                      const SizedBox(width: 10),
+      body: LayoutBuilder(builder: (context, bounds) {
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: MapHero(
+                height: (bounds.maxHeight * .56).clamp(228.0, 500.0).toDouble(),
+                map: _buildMap(),
+                controls: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Expanded(
-                          child: Text.rich(
-                              TextSpan(text: 'On', children: [
-                                TextSpan(
-                                    text: 'Raasta',
-                                    style: TextStyle(
-                                        color: theme.colorScheme.secondary)),
-                              ]),
-                              style: theme.textTheme.titleLarge)),
+                        child: MapSurface(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            child: Row(children: [
+                              const OnRaastaLogo(size: 32),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                  child: Text(
+                                      _currentLocation == null
+                                          ? 'Location unavailable'
+                                          : 'Current location',
+                                      style: theme.textTheme.titleMedium)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       const NotificationBell(),
-                      IconButton(
+                      const SizedBox(width: 8),
+                      MapSurface(
+                          child: IconButton(
                         tooltip: 'Sign out',
                         onPressed: () async {
                           await AuthService.instance.logout();
                           if (context.mounted) context.go('/splash');
                         },
                         icon: const Icon(Icons.logout_rounded),
-                      ),
+                      )),
                     ]),
-                    const SizedBox(height: UiMetrics.section),
-                    Semantics(
-                        header: true,
-                        child: Text(
-                            _mechanicName.isEmpty
-                                ? 'Mechanic dashboard'
-                                : 'Welcome, $_mechanicName',
-                            style: theme.textTheme.headlineMedium)),
-                    if (_presence.completedJobs case final count?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text('$count completed jobs',
-                            style: theme.textTheme.bodySmall),
-                      ),
-                    const SizedBox(height: 14),
-                    _buildOnlineBar(),
-                    const SizedBox(height: 12),
-                    AssignmentPanel(
-                        controller: _assignments,
-                        onOpen: _openAssignment,
-                        margin: EdgeInsets.zero),
-                    if (busy)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: LinearProgressIndicator(
-                            semanticsLabel: 'Updating mechanic dashboard'),
-                      ),
-                    if ((_presence.error ?? _presence.feedError)
-                        case final error?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: ScreenNotice(
-                            icon: Icons.error_outline,
-                            message: error,
-                            error: true),
-                      ),
-                    const SizedBox(height: UiMetrics.section),
-                    SectionHeading('Incoming requests',
-                        action: IconButton(
-                          tooltip: _presence.online
-                              ? 'Refresh requests'
-                              : 'Refresh approval',
-                          onPressed: _presence.busy
-                              ? null
-                              : _presence.online
-                                  ? _presence.refreshRequests
-                                  : _presence.initialize,
-                          icon: const Icon(Icons.refresh_rounded),
-                        )),
-                  ],
-                )),
               ),
-              if (_jobs.isEmpty && !busy)
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverToBoxAdapter(
-                      child: OnRaastaCard(
-                          child: _EmptyState(isOnline: _isOnline))),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverList.builder(
-                    itemCount: _jobs.length,
-                    itemBuilder: (_, index) {
-                      final job = _jobs[index];
-                      return _JobCard(
-                        job: job,
-                        onDecline: () => _declineRequest(job.jobId),
-                        onView: () => context.push('/new-request-detail',
-                            extra: job.toJson()),
-                        onActiveJob: () =>
-                            context.push('/submit-bid', extra: job.toJson()),
-                      );
-                    },
+            ),
+            SliverToBoxAdapter(
+              child: MapActionSheet(children: [
+                Semantics(
+                    header: true,
+                    child: Text(
+                        _mechanicName.isEmpty
+                            ? 'Mechanic dashboard'
+                            : 'Welcome, $_mechanicName',
+                        style: theme.textTheme.headlineMedium)),
+                const SizedBox(height: 14),
+                _buildOnlineBar(),
+                const SizedBox(height: 12),
+                AssignmentPanel(
+                    controller: _assignments,
+                    onOpen: _openAssignment,
+                    margin: EdgeInsets.zero),
+                if (busy)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: LinearProgressIndicator(
+                        semanticsLabel: 'Updating mechanic dashboard'),
                   ),
-                ),
+                if ((_presence.error ?? _presence.feedError) case final error?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ScreenNotice(
+                        icon: Icons.error_outline, message: error, error: true),
+                  ),
+                const SizedBox(height: UiMetrics.section),
+                SectionHeading('Incoming requests',
+                    action: IconButton(
+                      tooltip: _presence.online
+                          ? 'Refresh requests'
+                          : 'Refresh approval',
+                      onPressed: _presence.busy
+                          ? null
+                          : _presence.online
+                              ? _presence.refreshRequests
+                              : _presence.initialize,
+                      icon: const Icon(Icons.refresh_rounded),
+                    )),
+              ]),
+            ),
+            if (_jobs.isEmpty && !busy)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverToBoxAdapter(
-                    child: OnRaastaCard(
-                        child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SectionHeading('Service area map',
-                        description: _currentLocation == null
-                            ? 'Current location unavailable'
-                            : 'Shows your current location'),
-                    const SizedBox(height: 10),
-                    _buildMap(),
-                  ],
-                ))),
+                    child:
+                        OnRaastaCard(child: _EmptyState(isOnline: _isOnline))),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverList.builder(
+                  itemCount: _jobs.length,
+                  itemBuilder: (_, index) {
+                    final job = _jobs[index];
+                    return _JobCard(
+                      job: job,
+                      onDecline: () => _declineRequest(job.jobId),
+                      onView: () => context.push('/new-request-detail',
+                          extra: job.toJson()),
+                      onActiveJob: () =>
+                          context.push('/submit-bid', extra: job.toJson()),
+                    );
+                  },
+                ),
               ),
-            ]),
-          ),
-        ),
-      ),
+            const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          ],
+        );
+      }),
     );
   }
 }
@@ -411,306 +393,56 @@ class _JobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          margin: const EdgeInsets.only(bottom: 10, top: 6),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.darkSurface,
-            border: Border.all(
-              color: job.isNew ? AppColors.darkAccent : AppColors.darkBorder,
-            ),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header ──────────────────────────────────────────────────────
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          job.faultLabel?.toUpperCase() ?? 'Job Request',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Syne',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on_rounded,
-                                color: AppColors.darkAccent, size: 12),
-                            const SizedBox(width: 3),
-                            Text(
-                              job.distanceLabel,
-                              style: const TextStyle(
-                                color: AppColors.darkAccent,
-                                fontFamily: 'DM Sans',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    job.timeAgo,
-                    style: const TextStyle(
-                      color: AppColors.darkTextSecondary,
-                      fontFamily: 'DM Sans',
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-
-              // ── Body ────────────────────────────────────────────────────────
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0x1A2563EB),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Center(
-                      child: Text('🚗', style: TextStyle(fontSize: 18)),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          job.description,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'DM Sans',
-                            fontSize: 13,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (job.faultLabel != null) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: AppColors.darkAccent.withOpacity(0.08),
-                              border: Border.all(
-                                  color: AppColors.darkAccent.withOpacity(0.2)),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text('🤖',
-                                    style: TextStyle(fontSize: 12)),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'AI: ${job.faultLabel}',
-                                  style: const TextStyle(
-                                    color: AppColors.darkAccent,
-                                    fontFamily: 'DM Sans',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              // ── Footer ──────────────────────────────────────────────────────
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.only(top: 10),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: AppColors.darkBorder)),
-                ),
-                child: Row(
-                  children: [
-                    // Cost pill
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.darkAccent.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Est. PKR ${job.costMin ?? '?'}–${job.costMax ?? '?'}',
-                        style: const TextStyle(
-                          color: AppColors.darkAccent,
-                          fontFamily: 'DM Sans',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    // Decline
-                    _SmallButton(
-                      label: 'Decline',
-                      isPrimary: false,
-                      onTap: onDecline,
-                    ),
-                    const SizedBox(width: 8),
-                    // View
-                    _SmallButton(
-                      label: 'View →',
-                      isPrimary: true,
-                      onTap: onView,
-                    ),
-                    const SizedBox(width: 8),
-                    _SmallButton(
-                      label: 'Submit Bid',
-                      isPrimary: false,
-                      onTap: onActiveJob,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // NEW badge
-        if (job.isNew)
-          Positioned(
-            top: -2,
-            right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.darkAccent,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.darkError,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Text(
-                    'NEW',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontFamily: 'Syne',
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-// ── Small button ──────────────────────────────────────────────────────────────
-
-class _SmallButton extends StatelessWidget {
-  final String label;
-  final bool isPrimary;
-  final VoidCallback onTap;
-
-  const _SmallButton({
-    required this.label,
-    required this.isPrimary,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isPrimary ? AppColors.darkPrimary : Colors.transparent,
-          border: isPrimary ? null : Border.all(color: AppColors.darkBorder),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isPrimary ? Colors.white : AppColors.darkTextSecondary,
-            fontFamily: 'DM Sans',
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Empty state ───────────────────────────────────────────────────────────────
-
-class _EmptyState extends StatelessWidget {
-  final bool isOnline;
-  const _EmptyState({required this.isOnline});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: OnRaastaCard(
+        borderColor: job.isNew ? AppColors.lightAccent : null,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.inbox_rounded, color: AppColors.darkBorder, size: 56),
-            const SizedBox(height: 16),
-            Text(
-              isOnline ? 'No new requests nearby' : 'You are offline',
-              style: const TextStyle(
-                color: Colors.white,
-                fontFamily: 'Syne',
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (job.isNew)
+                  Chip(
+                    label: const Text('New'),
+                    backgroundColor: colors.secondaryContainer,
+                  ),
+                Text(job.timeAgo, style: theme.textTheme.bodySmall),
+              ],
             ),
             const SizedBox(height: 8),
-            Text(
-              isOnline
-                  ? 'New jobs will appear here when users need help'
-                  : 'Go online to start receiving job requests',
-              style: const TextStyle(
-                color: AppColors.darkTextSecondary,
-                fontFamily: 'DM Sans',
-                fontSize: 13,
+            SectionHeading(job.faultLabel ?? 'Job request',
+                description: job.distanceLabel,
+                action: const IconTile(Icons.directions_car_outlined)),
+            const SizedBox(height: 12),
+            Text(job.description, style: theme.textTheme.bodyLarge),
+            if (job.costMin != null && job.costMax != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Estimated cost: PKR ${job.costMin} to ${job.costMax}',
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: colors.secondary),
               ),
-              textAlign: TextAlign.center,
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: onView,
+              child: const Text('View →'),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                    onPressed: onActiveJob, child: const Text('Submit Bid')),
+                TextButton(onPressed: onDecline, child: const Text('Decline')),
+              ],
             ),
           ],
         ),
@@ -719,7 +451,19 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-// ── Mechanic home wrapper (bottom nav shell) ──────────────────────────────────
+class _EmptyState extends StatelessWidget {
+  final bool isOnline;
+  const _EmptyState({required this.isOnline});
+
+  @override
+  Widget build(BuildContext context) => SectionEmptyState(
+        icon: Icons.inbox_outlined,
+        title: isOnline ? 'No new requests nearby' : 'You are offline',
+        message: isOnline
+            ? 'New jobs will appear here when users need help.'
+            : 'Go online to start receiving job requests.',
+      );
+}
 
 class MechanicHomeWrapper extends StatelessWidget {
   const MechanicHomeWrapper({super.key});

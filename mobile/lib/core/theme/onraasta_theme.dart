@@ -5,10 +5,10 @@ import 'app_colors.dart';
 class UiMetrics {
   UiMetrics._();
 
-  static const gutter = 16.0;
+  static const gutter = 20.0;
   static const section = 24.0;
-  static const radius = 14.0;
-  static const controlHeight = 48.0;
+  static const radius = 22.0;
+  static const controlHeight = 54.0;
   static const pageWidth = 680.0;
 }
 
@@ -27,7 +27,11 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
       .copyWith(
     primary: link,
     onPrimary: dark ? AppColors.darkBg : Colors.white,
-    secondary: dark ? AppColors.darkAccent : AppColors.lightAccent,
+    secondary: dark ? AppColors.darkAccent : AppColors.orangeInk,
+    secondaryContainer:
+        dark ? AppColors.darkSurfaceVariant : AppColors.lightOrangeCard,
+    primaryContainer:
+        dark ? AppColors.darkSurfaceVariant : AppColors.lightBlueCard,
     surface: surface,
     onSurface: ink,
     onSurfaceVariant: muted,
@@ -42,7 +46,7 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
       useMaterial3: true, colorScheme: colors, brightness: brightness);
   final text = base.textTheme.apply(bodyColor: ink, displayColor: ink).copyWith(
         headlineLarge: TextStyle(
-            fontSize: 32,
+            fontSize: 28,
             height: 1.15,
             fontWeight: FontWeight.w800,
             color: ink),
@@ -56,8 +60,9 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
             fontWeight: FontWeight.w700,
             color: ink),
         titleMedium: TextStyle(
-            fontSize: 16, height: 1.3, fontWeight: FontWeight.w700, color: ink),
-        bodySmall: TextStyle(fontSize: 13, height: 1.4, color: muted),
+            fontSize: 18, height: 1.3, fontWeight: FontWeight.w700, color: ink),
+        bodyMedium: TextStyle(fontSize: 15, height: 1.45, color: ink),
+        bodySmall: TextStyle(fontSize: 14, height: 1.4, color: muted),
       );
   final corners = BorderRadius.circular(UiMetrics.radius);
   final shape = RoundedRectangleBorder(borderRadius: corners);
@@ -65,8 +70,8 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
       OutlineInputBorder(
           borderRadius: corners,
           borderSide: BorderSide(color: color, width: width));
-  final actionText =
-      text.labelLarge?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0);
+  final actionText = text.labelLarge
+      ?.copyWith(fontSize: 15, fontWeight: FontWeight.w700, letterSpacing: 0);
   const hitArea = Size(48, UiMetrics.controlHeight);
 
   return base.copyWith(
@@ -147,7 +152,7 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)))),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)))),
     snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor:

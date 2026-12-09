@@ -1,5 +1,6 @@
 import '../../core/widgets/profile_avatar.dart';
 import '../../core/widgets/onraasta_logo.dart';
+import '../../core/widgets/screen_section.dart';
 import 'package:flutter/material.dart';
 import '../../core/validation/account_validation.dart';
 import 'package:go_router/go_router.dart';
@@ -180,6 +181,14 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                             'Not submitted'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => context.push('/document-upload')),
+                    ActionTile(
+                        icon: Icons.history_rounded,
+                        title: 'Job history',
+                        onTap: () => context.push('/mechanic-history')),
+                    ActionTile(
+                        icon: Icons.payments_outlined,
+                        title: 'Earnings',
+                        onTap: () => context.push('/mechanic-earnings')),
                     // ── Avatar ────────────────────────────────────────────────
                     Center(
                         child: ProfileAvatar(
@@ -192,25 +201,25 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                     const SizedBox(height: 24),
 
                     // ── Basic info ────────────────────────────────────────────
-                    const _SectionLabel('BASIC INFO'),
-                    const SizedBox(height: 8),
-                    _Field(label: 'Full Name', controller: _nameCtrl),
-                    const SizedBox(height: 10),
-                    _Field(
-                        label: 'Phone',
-                        controller: _phoneCtrl,
-                        readOnly: true,
-                        keyboardType: TextInputType.phone),
-                    const SizedBox(height: 10),
-                    _Field(
-                        label: 'Workshop / Home Address',
-                        controller: _addressCtrl,
-                        maxLines: 2),
-
+                    SectionCard('Account details', children: [
+                      _Field(label: 'Full Name', controller: _nameCtrl),
+                      const SizedBox(height: 10),
+                      _Field(
+                          label: 'Phone',
+                          controller: _phoneCtrl,
+                          readOnly: true,
+                          keyboardType: TextInputType.phone),
+                      const SizedBox(height: 10),
+                      _Field(
+                          label: 'Workshop / Home Address',
+                          controller: _addressCtrl,
+                          maxLines: 2),
+                    ]),
                     const SizedBox(height: 24),
 
                     // ── Skills ────────────────────────────────────────────────
-                    const _SectionLabel('SKILLS'),
+                    const SectionHeading('Skills',
+                        description: 'Choose the services you can provide.'),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -259,7 +268,8 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                     const SizedBox(height: 24),
 
                     // ── Service radius ────────────────────────────────────────
-                    const _SectionLabel('SERVICE RADIUS'),
+                    const SectionHeading('Service area',
+                        description: 'Set how far you can travel for a job.'),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -340,19 +350,6 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: GoogleFonts.dmSans(
-          fontSize: 11, color: const Color(0xFF94A3B8), letterSpacing: 0.8),
-    );
-  }
-}
 
 class _Field extends StatelessWidget {
   final String label;

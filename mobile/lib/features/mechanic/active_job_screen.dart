@@ -201,39 +201,53 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
 
           // ── Scrollable content ────────────────────────────────────────────────
           AssignmentStateBanner(controller: _assignment),
-          JobSharingBanner(
-              publisher: widget.tracking ?? JobTrackingPublisher.current,
-              jobId: _booking.jobId),
-          if (_assignment.verified)
-            TextButton.icon(
-              onPressed: () => context.push('/jobs/${_booking.jobId}/files'),
-              icon: const Icon(Icons.attach_file),
-              label: Text(_currentStatus == 'completed'
-                  ? 'Photos and receipt'
-                  : 'Job photos'),
-            ),
-          if (['accepted', 'en_route'].contains(_currentStatus))
-            FilledButton.icon(
-              onPressed: _navigating || _isLoading ? null : _navigateToDriver,
-              icon: const Icon(Icons.navigation_outlined),
-              label: Text(
-                  _navigating ? 'Opening directions…' : 'Navigate to Driver'),
-            ),
-          if (_currentStatus == 'en_route' &&
-              !kIsWeb &&
-              defaultTargetPlatform == TargetPlatform.android)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Starting navigation can keep sharing your GPS until travel ends.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.darkTextSecondary),
-              ),
-            ),
           Expanded(
             child: SingleChildScrollView(
               child: Column(
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        JobSharingBanner(
+                            publisher:
+                                widget.tracking ?? JobTrackingPublisher.current,
+                            jobId: _booking.jobId),
+                        if (_assignment.verified)
+                          TextButton.icon(
+                            onPressed: () =>
+                                context.push('/jobs/${_booking.jobId}/files'),
+                            icon: const Icon(Icons.attach_file),
+                            label: Text(_currentStatus == 'completed'
+                                ? 'Photos and receipt'
+                                : 'Job photos'),
+                          ),
+                        if (['accepted', 'en_route'].contains(_currentStatus))
+                          FilledButton.icon(
+                            onPressed: _navigating || _isLoading
+                                ? null
+                                : _navigateToDriver,
+                            icon: const Icon(Icons.navigation_outlined),
+                            label: Text(_navigating
+                                ? 'Opening directions…'
+                                : 'Navigate to Driver'),
+                          ),
+                        if (_currentStatus == 'en_route' &&
+                            !kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'Starting navigation can keep sharing your GPS until travel ends.',
+                              textAlign: TextAlign.center,
+                              style:
+                                  TextStyle(color: AppColors.darkTextSecondary),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                   // ── Progress tracker ──────────────────────────────────────────
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

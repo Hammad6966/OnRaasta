@@ -28,7 +28,7 @@ class AssignmentPanel extends StatelessWidget {
           return Padding(
             padding: margin,
             child: OnRaastaCard(
-              padding: const EdgeInsets.fromLTRB(14, 6, 8, 12),
+              padding: const EdgeInsets.fromLTRB(16, 8, 12, 14),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -65,7 +65,7 @@ class AssignmentPanel extends StatelessWidget {
                             final description = booking.job['description'];
                             return ListTile(
                               key: ValueKey('assignment-${booking.jobId}'),
-                              dense: true,
+                              minVerticalPadding: 10,
                               contentPadding: const EdgeInsets.only(right: 4),
                               title: Text(
                                   description is String

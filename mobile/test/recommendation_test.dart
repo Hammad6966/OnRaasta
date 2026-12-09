@@ -428,7 +428,7 @@ void main() {
   }
 
   testWidgets(
-      'Recommended renders server order, real distance and rules explanation',
+      'Recommended renders server order, real distance and skill matches',
       (tester) async {
     final offers = Offers()
       ..bids = [
@@ -439,9 +439,8 @@ void main() {
     await open(tester, offers);
     expect(tester.getTopLeft(find.text('Skilled Mechanic')).dy,
         lessThan(tester.getTopLeft(find.text('High Rating')).dy));
-    expect(find.textContaining('rules score'), findsWidgets);
-    expect(
-        find.textContaining('straight-line (presence snapshot)'), findsWidgets);
+    expect(find.textContaining('Matching skills:'), findsWidgets);
+    expect(find.textContaining('km in a straight line'), findsWidgets);
     await finish(tester);
   });
   testWidgets('tab switches preserve offers and do not refetch rankings',
@@ -472,14 +471,14 @@ void main() {
         'Recommendations unavailable. Offers shown in bid ID order.', 503);
     await open(tester, offers);
     expect(find.text('Real Mechanic'), findsOneWidget);
-    expect(find.text('Accept Bid'), findsOneWidget);
+    expect(find.text('Select Offer'), findsOneWidget);
     expect(find.text('Retry Ranking'), findsOneWidget);
     expect(find.textContaining('rules score'), findsNothing);
     ai.read = null;
     ai.rows = [rankFor(offers.bids.single)];
     await tester.tap(find.text('Retry Ranking'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('rules score'), findsOneWidget);
+    expect(find.textContaining('km in a straight line'), findsOneWidget);
     await finish(tester);
   });
   testWidgets(
@@ -512,13 +511,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('View Profile'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('View Profile'));
     await tester.pumpAndSettle();
     expect(profile!.bid.bidId, 'bid-1');
     expect(profile!.job['_id'], 'job-1');
     router.pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Accept Bid'));
+    await tester.ensureVisible(find.text('Select Offer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select Offer'));
     await tester.pumpAndSettle();
     expect(offers.accepts, 1);
     expect(accepted!.jobId, 'job-1');

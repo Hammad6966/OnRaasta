@@ -110,7 +110,7 @@ void main() {
   testWidgets(
       'request feed deduplicates and navigates using the original saved Job ID',
       (tester) async {
-    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -133,14 +133,34 @@ void main() {
           })
     ]);
     addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(MaterialApp.router(
+      routerConfig: router,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: child!,
+      ),
+    ));
     await tester.pumpAndSettle();
     await presence.toggle();
     await tester.pumpAndSettle();
     socket.fire('job:new_request', requestJson('real-saved-job'));
     socket.fire('job:new_request', requestJson('real-saved-job'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('2.3 km away'),
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('2.3 km away'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('View →'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('View →'));
     await tester.pumpAndSettle();
     expect(received?['jobId'], 'real-saved-job');
