@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/home_tab_scaffold.dart';
 import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/theme/onraasta_theme.dart';
 import '../../models/job_request.dart';
@@ -273,7 +274,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      const IconTile(Icons.handyman_outlined),
+                      const OnRaastaLogo(),
                       const SizedBox(width: 10),
                       Expanded(
                           child: Text.rich(

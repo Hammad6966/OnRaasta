@@ -1,4 +1,5 @@
 import '../../core/widgets/profile_avatar.dart';
+import '../../core/widgets/onraasta_logo.dart';
 import 'package:flutter/material.dart';
 import '../../core/validation/account_validation.dart';
 import 'package:go_router/go_router.dart';
@@ -78,8 +79,7 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
 
   Future<void> _save() async {
     if (_profile.saving || _profile.loading) return;
-    if (nameError(_nameCtrl.text) != null ||
-        _addressCtrl.text.length > 500) {
+    if (nameError(_nameCtrl.text) != null || _addressCtrl.text.length > 500) {
       setState(() => _validation =
           'Check name (2?100 characters) and address (up to 500).');
       return;
@@ -130,11 +130,14 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text('Edit Profile',
-                      style: GoogleFonts.syne(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
+                  Expanded(
+                    child: Text('Edit Profile',
+                        style: GoogleFonts.syne(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                  ),
+                  const OnRaastaLogo(),
                 ],
               ),
             ),

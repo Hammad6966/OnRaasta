@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/api_constants.dart';
 import '../../services/auth_service.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -121,9 +122,7 @@ class _SplashScreenState extends State<SplashScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Center(
-                                  child:
-                                      IconTile(Icons.directions_car_rounded)),
+                              const Center(child: OnRaastaLogo(size: 108)),
                               const SizedBox(height: 16),
                               Text.rich(
                                   TextSpan(text: 'On', children: [

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/onraasta_icon_background" />
+    <!-- The 52 dp artwork fits inside the circular safe zone on a 108 dp layer. -->
+    <foreground android:drawable="@drawable/onraasta_adaptive_foreground" />
+</adaptive-icon>

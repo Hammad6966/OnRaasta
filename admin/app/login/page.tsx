@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Loader2, Route, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
+import { BrandLogo } from '../components/brand-logo';
 
 import { ADMIN_API as API, saveAdminSession } from '../../lib/admin-api';
 
@@ -54,7 +55,7 @@ export default function LoginPage() {
     <main className="grid min-h-screen place-items-center bg-brand-bg p-4 sm:p-8">
       <div className="admin-panel grid w-full max-w-[54rem] overflow-hidden lg:grid-cols-[.9fr_1.1fr]">
         <div className="hidden flex-col justify-between border-r border-brand-border bg-[#10274B] p-9 lg:flex">
-          <span className="grid size-14 place-items-center rounded-xl bg-white/10 text-blue-200"><Route size={26} aria-hidden="true" /></span>
+          <BrandLogo size={56} />
           <div>
             <p className="font-syne text-3xl font-bold tracking-tight">On<span className="text-brand-accent">Raasta</span></p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-blue-100">Manage roadside requests, mechanic verification and emergency alerts.</p>
@@ -63,7 +64,10 @@ export default function LoginPage() {
         <div className="p-6 sm:p-9">
         {/* Logo */}
         <div className="mb-7">
-          <p className="mb-3 font-syne text-xl font-bold lg:hidden">On<span className="text-brand-accent">Raasta</span></p>
+          <div className="mb-3 flex items-center gap-3 lg:hidden">
+            <BrandLogo />
+            <p className="font-syne text-xl font-bold">On<span className="text-brand-accent">Raasta</span></p>
+          </div>
           <h1 className="font-syne text-3xl font-bold tracking-tight">Admin sign in</h1>
         </div>
 

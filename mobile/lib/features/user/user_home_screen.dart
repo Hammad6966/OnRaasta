@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/sos_button.dart';
 import '../../services/foreground_location.dart';
@@ -195,7 +196,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
               children: [
                 Row(children: [
-                  const IconTile(Icons.directions_car_rounded),
+                  const OnRaastaLogo(),
                   const SizedBox(width: 10),
                   Expanded(
                       child: Text.rich(

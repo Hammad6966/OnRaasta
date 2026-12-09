@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/onraasta_splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/onraasta_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/onraasta_splash_android12</item>
+    </style>
+</resources>

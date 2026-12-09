@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { browserClient, clearAdminSession } from '../lib/admin-api';
 import { usePathname } from 'next/navigation';
+import { BrandLogo } from './components/brand-logo';
 import {
   LayoutDashboard,
   Users,
@@ -14,7 +15,6 @@ import {
   Scale,
   PanelLeft,
   LogOut,
-  Route,
 } from 'lucide-react';
 import './globals.css';
 
@@ -41,7 +41,7 @@ function Sidebar() {
       {/* Logo */}
       <div className="flex items-center justify-between gap-3 border-brand-border px-4 py-4 lg:border-b lg:px-5 lg:py-6">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-primary/15 text-blue-300"><Route size={20} aria-hidden="true" /></span>
+          <BrandLogo />
           <div>
             <span className="font-syne text-xl font-bold tracking-tight">On<span className="text-brand-accent">Raasta</span></span>
             <p className="text-xs text-brand-textSecondary">Administration</p>

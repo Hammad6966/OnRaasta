@@ -12,6 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../services/auth_service.dart';
 
@@ -223,12 +224,20 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               // ── Top bar ──────────────────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: SectionHeading('Profile',
-                    action: IconButton(
-                      tooltip: 'Sign out',
-                      onPressed: _signOut,
-                      icon: const Icon(Icons.logout),
-                    )),
+                child: Row(
+                  children: [
+                    const OnRaastaLogo(),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SectionHeading('Profile',
+                          action: IconButton(
+                            tooltip: 'Sign out',
+                            onPressed: _signOut,
+                            icon: const Icon(Icons.logout),
+                          )),
+                    ),
+                  ],
+                ),
               ),
 
               // ── Avatar ───────────────────────────────────────────────────────

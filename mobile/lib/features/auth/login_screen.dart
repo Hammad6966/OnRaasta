@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../core/widgets/screen_section.dart';
+import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_input.dart';
 
@@ -131,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(children: [
-                        const IconTile(Icons.directions_car_rounded),
+                        const OnRaastaLogo(),
                         const SizedBox(width: 12),
                         Flexible(
                             child: Text.rich(
