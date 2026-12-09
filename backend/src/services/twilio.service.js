@@ -1,8 +1,21 @@
 const twilio = require('twilio');
 const { timingSafeEqual } = require('node:crypto');
 const fail = require('../utils/http-error');
+const { normalizePhone } = require('../utils/account-validation');
 
-function deliveryMode() {
+const DEMO_CODE = Buffer.from('12345');
+
+function validOtpCode(code, delivery = process.env.OTP_DELIVERY_MODE) {
+  return typeof code === 'string' && code.length === (delivery === 'demo' ? 5 : 6) && !/\D/.test(code);
+}
+
+function deliveryMode(phone) {
+  if (process.env.OTP_DELIVERY_MODE === 'demo') {
+    const allowed = (process.env.DEMO_OTP_ALLOWED_PHONES ?? '').split(',').map(normalizePhone);
+    if (allowed.some(number => number === null)) throw fail(503, 'Demo phone verification is unavailable');
+    if (!allowed.includes(normalizePhone(phone))) throw fail(403, 'Phone is not eligible for demo verification');
+    return 'demo';
+  }
   if (process.env.OTP_DELIVERY_MODE === 'development' &&
       process.env.NODE_ENV === 'development' && /^\d{6}$/.test(process.env.DEV_OTP ?? '')) {
     return 'development';
@@ -16,8 +29,8 @@ const verifyService = () => twilio(process.env.TWILIO_ACCOUNT_SID, process.env.T
   { timeout: 8000 }).verify.v2.services(process.env.TWILIO_VERIFY_SERVICE_SID);
 
 async function sendOtp(phone, previousSid) {
-  const delivery = deliveryMode();
-  if (delivery === 'development') return { delivery };
+  const delivery = deliveryMode(phone);
+  if (delivery !== 'twilio') return { delivery };
   const service = verifyService();
   if (previousSid) {
     try { await service.verifications(previousSid).update({ status: 'canceled' }); }
@@ -32,12 +45,13 @@ async function sendOtp(phone, previousSid) {
   } catch { throw fail(503, 'Unable to start phone verification'); }
 }
 
-async function verifyOtp(challenge, code) {
-  const delivery = deliveryMode();
+async function verifyOtp(challenge, code, phone) {
+  const delivery = deliveryMode(phone);
   if (delivery !== challenge.delivery) throw fail(503, 'Verification configuration changed. Request a new code.');
-  if (delivery === 'development') {
-    const bytes = Buffer.from(code);
-    return bytes.length === 6 && timingSafeEqual(bytes, Buffer.from(process.env.DEV_OTP)) ? 'approved' : 'rejected';
+  if (!validOtpCode(code, delivery)) return 'rejected';
+  if (delivery !== 'twilio') {
+    const expected = delivery === 'demo' ? DEMO_CODE : Buffer.from(process.env.DEV_OTP);
+    return timingSafeEqual(Buffer.from(code), expected) ? 'approved' : 'rejected';
   }
   try {
     const result = await verifyService().verificationChecks.create({ verificationSid: challenge.providerSid, code });
@@ -49,4 +63,4 @@ async function verifyOtp(challenge, code) {
   }
 }
 
-module.exports = { deliveryMode, sendOtp, verifyOtp };
+module.exports = { deliveryMode, sendOtp, verifyOtp, validOtpCode };

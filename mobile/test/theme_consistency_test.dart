@@ -114,16 +114,24 @@ void main() {
     testWidgets('OTP input, system bars and map styling follow $mode',
         (tester) async {
       final now = DateTime.now();
+      final demo = mode == ThemeMode.light;
       await tester.pumpWidget(app(OtpScreen(
         phone: '3000000000',
         challenge: RegistrationChallenge(
           token: 'fixture',
           expiresAt: now.add(const Duration(minutes: 5)),
           resendAt: now,
-          localOnly: true,
+          localOnly: false,
+          isDemo: demo,
         ),
       )));
       await tester.pump();
+      expect(find.byType(TextField), findsNWidgets(demo ? 5 : 6));
+      expect(
+          find.text(demo
+              ? 'Enter the 5-digit demo code. No SMS is sent.'
+              : 'Enter the 6-digit code requested for'),
+          findsOneWidget);
       final otp = tester.element(find.byType(OtpScreen));
       expect(
           tester.widget<TextField>(find.byType(TextField).first).style?.color,

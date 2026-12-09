@@ -67,7 +67,7 @@ class _OtpScreenState extends State<OtpScreen> {
   // ── OTP input logic ───────────────────────────────────────────────────────────
 
   void _onOtpChanged(String value, int index) {
-    if (value.length == 1 && index < 5) {
+    if (value.length == 1 && index < _challenge.codeLength - 1) {
       _focusNodes[index + 1].requestFocus();
     } else if (value.isEmpty && index > 0) {
       _focusNodes[index - 1].requestFocus();
@@ -78,8 +78,12 @@ class _OtpScreenState extends State<OtpScreen> {
   // ── Verify ────────────────────────────────────────────────────────────────────
 
   Future<void> _handleVerify() async {
-    final otp = _controllers.map((c) => c.text).join();
-    if (_isLoading || otp.length != 6 || _expirySeconds == 0 || _unusable) {
+    final otp =
+        _controllers.take(_challenge.codeLength).map((c) => c.text).join();
+    if (_isLoading ||
+        otp.length != _challenge.codeLength ||
+        _expirySeconds == 0 ||
+        _unusable) {
       return;
     }
 
@@ -137,9 +141,13 @@ class _OtpScreenState extends State<OtpScreen> {
       });
       _focusNodes[0].requestFocus();
       _showSnackBar(
-          challenge.localOnly
-              ? 'Development verification restarted.'
-              : 'A new code was requested.',
+          switch (challenge) {
+            RegistrationChallenge(isDemo: true) =>
+              'Demo verification restarted. No SMS is sent.',
+            RegistrationChallenge(localOnly: true) =>
+              'Development verification restarted.',
+            _ => 'A new code was requested.',
+          },
           isError: false);
     } on DioException catch (e) {
       if (!mounted) return;
@@ -197,7 +205,7 @@ class _OtpScreenState extends State<OtpScreen> {
           ),
         ),
         child: Semantics(
-            label: 'Code digit ${index + 1} of 6',
+            label: 'Code digit ${index + 1} of ${_challenge.codeLength}',
             child: TextFormField(
               controller: _controllers[index],
               focusNode: _focusNodes[index],
@@ -275,9 +283,13 @@ class _OtpScreenState extends State<OtpScreen> {
               const SizedBox(height: 8),
 
               Text(
-                _challenge.localOnly
-                    ? 'Enter the development code. No SMS is sent.'
-                    : 'Enter the 6-digit code requested for',
+                switch (_challenge) {
+                  RegistrationChallenge(isDemo: true) =>
+                    'Enter the 5-digit demo code. No SMS is sent.',
+                  RegistrationChallenge(localOnly: true) =>
+                    'Enter the development code. No SMS is sent.',
+                  _ => 'Enter the 6-digit code requested for',
+                },
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
                   color: colors.onSurfaceVariant,
@@ -309,10 +321,13 @@ class _OtpScreenState extends State<OtpScreen> {
                       child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 340),
                     child: Row(children: [
-                      for (var index = 0; index < 6; index++)
+                      for (var index = 0;
+                          index < _challenge.codeLength;
+                          index++)
                         Expanded(
                             child: Padding(
-                          padding: EdgeInsets.only(right: index < 5 ? 5 : 0),
+                          padding: EdgeInsets.only(
+                              right: index < _challenge.codeLength - 1 ? 5 : 0),
                           child: _buildOtpBox(index),
                         )),
                     ]),

@@ -46,4 +46,14 @@ void main() {
         () => RegistrationChallenge.fromResponse(envelope(delivery: 'unknown')),
         throwsFormatException);
   });
+
+  test('only the server-issued demo challenge accepts five digits', () {
+    for (final delivery in ['demo', 'twilio', 'development']) {
+      final challenge =
+          RegistrationChallenge.fromResponse(envelope(delivery: delivery));
+      expect(challenge.isDemo, delivery == 'demo');
+      expect(challenge.codeLength, delivery == 'demo' ? 5 : 6);
+      expect(challenge.localOnly, delivery == 'development');
+    }
+  });
 }

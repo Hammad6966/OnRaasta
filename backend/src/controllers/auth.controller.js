@@ -11,10 +11,11 @@ async function register(req, res, next) {
   try {
     const phone = normalizePhone(req.body.phone);
     const email = req.body.email.trim().toLowerCase();
+    if (process.env.OTP_DELIVERY_MODE === 'demo') deliveryMode(phone);
     if (await User.exists({ $or: [{ phone }, { email }] })) {
       throw fail(409, 'Phone or email already registered. Sign in to resume an unverified registration.');
     }
-    deliveryMode();
+    if (process.env.OTP_DELIVERY_MODE !== 'demo') deliveryMode(phone);
     const passwordHash = await bcrypt.hash(req.body.password, 12);
     const user = await User.create({ name: req.body.name.trim(), email, phone,
       passwordHash, role: req.body.role || 'user', isVerified: false, isActive: true });
@@ -30,7 +31,9 @@ async function ensureMechanic(user) {
 
 async function verifyOtp(req, res, next) {
   try {
-    const user = await User.findOne({ phone: normalizePhone(req.body.phone) }).select('+registrationOtp');
+    const phone = normalizePhone(req.body.phone);
+    if (process.env.OTP_DELIVERY_MODE === 'demo') deliveryMode(phone);
+    const user = await User.findOne({ phone }).select('+registrationOtp');
     const verified = await otp.confirm(user, req.body.registrationToken, req.body.otp ?? req.body.code);
     await ensureMechanic(verified);
     res.json({ success: true, ...await sessions.issue(verified) });
@@ -102,7 +105,9 @@ const refresh = async (req, res, next) => {
 
 async function resendOtp(req, res, next) {
   try {
-    const user = await User.findOne({ phone: normalizePhone(req.body.phone) }).select('+registrationOtp');
+    const phone = normalizePhone(req.body.phone);
+    if (process.env.OTP_DELIVERY_MODE === 'demo') deliveryMode(phone);
+    const user = await User.findOne({ phone }).select('+registrationOtp');
     res.json({ success: true, verification: await otp.issue(user, req.body.registrationToken) });
   } catch (error) { next(error); }
 }

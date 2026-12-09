@@ -1,6 +1,7 @@
 const { body, param, query } = require('express-validator');
 const { validateRequest } = require('./validation.middleware');
 const { idPattern } = require('../services/access.service');
+const { validOtpCode } = require('../services/twilio.service');
 const { normalizePhone, loginPhone, plainText, validName, validEmail, registrationPassword } = require('../utils/account-validation');
 const object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const finite = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -58,7 +59,7 @@ module.exports = {
   login: check(v => only(v, ['phone', 'password']) && loginPhone(v.phone) && text(v.password, 1, 128), 'Invalid login details'),
   otp: check(v => only(v, ['phone', 'otp', 'code', 'registrationToken']) && phone(v.phone) &&
     registrationToken(v.registrationToken) && (v.otp === undefined || v.code === undefined) &&
-    typeof (v.otp ?? v.code) === 'string' && /^\d{6}$/.test(v.otp ?? v.code), 'Invalid OTP request'),
+    validOtpCode(v.otp ?? v.code), 'Invalid OTP request'),
   resend: check(v => only(v, ['phone', 'registrationToken']) && phone(v.phone) &&
     registrationToken(v.registrationToken), 'Invalid OTP resend request'),
   refresh: check(v => only(v, ['refreshToken']) && text(v.refreshToken, 1, 4096), 'Invalid refresh request'),

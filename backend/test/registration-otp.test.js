@@ -12,16 +12,23 @@ let sent = 0;
 let allowProvider = true;
 let approve = code => code === String(100000 + sent);
 let replaced;
-mock.method(provider, 'deliveryMode', () => {
+let useDemoProvider = false;
+const actual = { ...provider };
+mock.method(provider, 'deliveryMode', phone => {
+  if (useDemoProvider) return actual.deliveryMode(phone);
   if (!allowProvider) throw Object.assign(new Error('Phone verification is unavailable'), { status: 503 });
   return 'twilio';
 });
-mock.method(provider, 'sendOtp', async (_phone, previous) => {
+mock.method(provider, 'sendOtp', async (phone, previous) => {
+  if (useDemoProvider) return actual.sendOtp(phone, previous);
   replaced = previous;
   sent++;
   return { providerSid: 'VE' + sent.toString().padStart(32, '0'), delivery: 'twilio' };
 });
-mock.method(provider, 'verifyOtp', async (_challenge, code) => await approve(code) ? 'approved' : 'rejected');
+mock.method(provider, 'verifyOtp', async (challenge, code, phone) => {
+  if (useDemoProvider) return actual.verifyOtp(challenge, code, phone);
+  return await approve(code) ? 'approved' : 'rejected';
+});
 const server = http.createServer(require('../src/app'));
 const registration = { name: 'آصف Khan', phone: '+92 350-1234567', email: 'NEW@example.test',
   password: 'Fixture123!', role: 'user' };
@@ -30,6 +37,9 @@ before(async () => { await new Promise(resolve => server.listen(0, '127.0.0.1', 
 after(async () => { await new Promise(resolve => server.close(resolve)); mock.restoreAll(); });
 beforeEach(() => {
   f.reset('unused'); sent = 0; allowProvider = true; replaced = undefined;
+  useDemoProvider = false;
+  delete process.env.OTP_DELIVERY_MODE;
+  delete process.env.DEMO_OTP_ALLOWED_PHONES;
   approve = code => code === String(100000 + sent);
   for (const limiter of [authLimiter, otpCheckLimiter, apiLimiter]) limiter.resetKey('127.0.0.1');
 });
@@ -144,4 +154,90 @@ test('mechanic verification provisions a profile that needs verified documents f
   assert.equal(profile.requiresVerifiedDocuments, true);
   assert.equal(profile.isApproved, false);
   assert.equal(profile.lat, undefined);
+});
+
+function enableDemo(allowed = '03501234567, +92 351-1234567') {
+  useDemoProvider = true;
+  process.env.OTP_DELIVERY_MODE = 'demo';
+  process.env.DEMO_OTP_ALLOWED_PHONES = allowed;
+}
+
+test('allowlisted demo registration verifies with five digits and sends no SMS', async () => {
+  enableDemo();
+  const verification = await register();
+  assert.equal(verification.delivery, 'demo');
+  assert.equal(verification.code, undefined);
+  assert.equal(account().registrationOtp.providerSid, undefined);
+  assert.match(account().passwordHash, /^\$2[ab]\$12\$/);
+  assert.equal((await check(verification, '012345')).status, 400);
+  assert.equal(account().registrationOtp.attempts, 0);
+  assert.equal((await check(verification, '1234\n')).status, 400);
+  assert.equal((await check(verification, '12344')).status, 400);
+  assert.equal(account().registrationOtp.attempts, 1);
+  assert.equal((await check(verification, '12345')).status, 200);
+  assert.equal(account().isVerified, true);
+  assert.equal(account().registrationOtp, null);
+  assert.equal((await check(verification, '12345')).status, 403);
+  assert.equal(sent, 0);
+});
+
+test('demo blocks unlisted numbers before creation and fails closed without a valid allowlist', async () => {
+  enableDemo('03511234567');
+  assert.equal((await request('/register', registration)).status, 403);
+  assert.equal((await check({ registrationToken: 'f'.repeat(64) }, '12345')).status, 403);
+  assert.equal((await resend({ registrationToken: 'f'.repeat(64) })).status, 403);
+  assert.equal(account(), undefined);
+  for (const invalid of ['', '03501234567,not-a-phone']) {
+    process.env.DEMO_OTP_ALLOWED_PHONES = invalid;
+    assert.equal((await request('/register', registration)).status, 503);
+    assert.equal(account(), undefined);
+  }
+  delete process.env.OTP_DELIVERY_MODE;
+  process.env.DEMO_OTP_ALLOWED_PHONES = '03501234567';
+  assert.equal((await request('/register', registration)).status, 503);
+  assert.equal(account(), undefined);
+});
+
+test('demo challenges retain cooldown, expiry, attempt cap and replacement proof', async () => {
+  enableDemo();
+  const old = await register();
+  assert.equal((await resend(old)).status, 429);
+  account().registrationOtp.expiresAt = new Date(Date.now() - 1);
+  assert.equal((await check(old, '12345')).status, 410);
+  account().registrationOtp.resendAt = new Date(0);
+  const replacement = await resend(old);
+  assert.equal(replacement.status, 200);
+  const updated = replacement.body.verification;
+  assert.equal(updated.delivery, 'demo');
+  assert.equal((await check(old, '12345')).status, 403);
+  for (let n = 1; n <= 10; n++) {
+    assert.equal((await check(updated, '00000')).status, n === 10 ? 429 : 400);
+  }
+  assert.equal((await check(updated, '12345')).status, 429);
+  assert.equal(account().isVerified, false);
+});
+
+test('removing allowlist membership or switching delivery prevents demo verification', async () => {
+  enableDemo();
+  const verification = await register();
+  process.env.DEMO_OTP_ALLOWED_PHONES = '03511234567';
+  assert.equal((await check(verification, '12345')).status, 403);
+  assert.equal((await resend(verification)).status, 403);
+  process.env.OTP_DELIVERY_MODE = 'twilio';
+  assert.equal((await check(verification, '12345')).status, 400);
+  const twilioKeys = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_VERIFY_SERVICE_SID'];
+  const previous = twilioKeys.map(key => process.env[key]);
+  try {
+    for (const key of twilioKeys) process.env[key] = 'fixture-only';
+    const switched = await check(verification, '012345');
+    assert.equal(switched.status, 503);
+    assert.match(switched.body.message, /configuration changed/);
+  } finally {
+    twilioKeys.forEach((key, i) => {
+      if (previous[i] === undefined) delete process.env[key];
+      else process.env[key] = previous[i];
+    });
+  }
+  assert.equal(account().isVerified, false);
+  assert.equal(account().registrationOtp.attempts, 0);
 });

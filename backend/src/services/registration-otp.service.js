@@ -30,7 +30,7 @@ async function issue(user, proof) {
     throw error;
   }
   if (previous?.checkingUntil > now) throw fail(409, 'A code check is in progress. Retry shortly.');
-  provider.deliveryMode();
+  provider.deliveryMode(user.phone);
   const registrationToken = randomBytes(32).toString('hex');
   const otp = { id: randomBytes(16).toString('hex'), proofHash: hash(registrationToken), ready: false,
     providerSid: previous?.providerSid, attempts: 0, resendAt: new Date(now + RESEND_MS) };
@@ -66,7 +66,7 @@ async function confirm(user, proof, code) {
   if (!held) throw fail(409, 'Registration state changed. Retry shortly.');
   const heldFilter = { ...filter, 'registrationOtp.checkingUntil': lock };
   try {
-    const outcome = await provider.verifyOtp(otp, code);
+    const outcome = await provider.verifyOtp(otp, code, user.phone);
     if (outcome === 'approved') {
       const verified = await User.findOneAndUpdate({ ...heldFilter, 'registrationOtp.expiresAt': { $gt: new Date() } },
         { $set: { isVerified: true, registrationOtp: null } }, { new: true });
