@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
@@ -164,8 +164,11 @@ class _OtpScreenState extends State<OtpScreen> {
   void _showSnackBar(String message, {required bool isError}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.dmSans()),
-        backgroundColor: isError ? AppColors.darkError : AppColors.darkSuccess,
+        content: Text(message,
+            style: GoogleFonts.dmSans(
+                color: isError
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.success)),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -179,18 +182,17 @@ class _OtpScreenState extends State<OtpScreen> {
   // ── OTP box ──────────────────────────────────────────────────────────────────
 
   Widget _buildOtpBox(int index) {
+    final colors = Theme.of(context).colorScheme;
     final isFilled = _controllers[index].text.isNotEmpty;
     return SizedBox(
       width: 48,
       height: 60,
       child: Container(
         decoration: BoxDecoration(
-          color: isFilled
-              ? AppColors.darkPrimary.withOpacity(0.1)
-              : AppColors.darkSurface,
+          color: isFilled ? colors.primaryContainer : colors.surfaceContainer,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isFilled ? AppColors.darkPrimary : AppColors.darkBorder,
+            color: isFilled ? colors.primary : colors.outlineVariant,
             width: 1.5,
           ),
         ),
@@ -206,7 +208,7 @@ class _OtpScreenState extends State<OtpScreen> {
               style: GoogleFonts.dmSans(
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: colors.onSurface,
               ),
               decoration: const InputDecoration(
                 counterText: '',
@@ -227,6 +229,7 @@ class _OtpScreenState extends State<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -246,12 +249,12 @@ class _OtpScreenState extends State<OtpScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
-                      child: const Icon(Icons.arrow_back,
-                          color: Colors.white, size: 20),
+                      child: Icon(Icons.arrow_back,
+                          color: colors.onSurface, size: 20),
                     ),
                   ),
                   const OnRaastaLogo(),
@@ -265,7 +268,7 @@ class _OtpScreenState extends State<OtpScreen> {
                 style: GoogleFonts.syne(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: colors.onSurface,
                 ),
               ),
 
@@ -277,14 +280,14 @@ class _OtpScreenState extends State<OtpScreen> {
                     : 'Enter the 6-digit code requested for',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
               Text(
                 _maskedPhone,
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: colors.onSurface,
                 ),
               ),
 

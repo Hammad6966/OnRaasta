@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/onraasta_theme.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import '../../services/bidding_service.dart';
 import '../../services/review_service.dart';
 import '../../services/socket_service.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/skill_chip.dart';
 import '../../core/widgets/mechanic_reviews_panel.dart';
@@ -115,7 +115,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
     } on BidFlowException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.message), backgroundColor: AppColors.darkError));
+          content: Text(e.message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error))));
       if (e.statusCode == 401) {
         context.go('/login');
       } else {
@@ -129,7 +130,6 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: Stack(
         children: [
           CustomScrollView(
@@ -144,8 +144,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                       Padding(
                           padding: const EdgeInsets.all(16),
                           child: Text(_error!,
-                              style:
-                                  const TextStyle(color: AppColors.darkError))),
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error))),
                     TextButton(
                         onPressed: _refresh,
                         child: const Text('Refresh profile')),
@@ -173,7 +173,7 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
     return SliverAppBar(
       expandedHeight: 220,
       pinned: true,
-      backgroundColor: AppColors.darkBg,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       automaticallyImplyLeading: false,
       leading: Padding(
         padding: const EdgeInsets.all(8),
@@ -183,10 +183,11 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: const Color(0x99050A14),
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+            child: Icon(Icons.arrow_back,
+                color: Theme.of(context).colorScheme.onSurface, size: 20),
           ),
         ),
       ),
@@ -196,11 +197,14 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
           children: [
             // Gradient background
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [AppColors.darkBg, AppColors.darkSurface],
+                  colors: [
+                    Theme.of(context).colorScheme.surface,
+                    Theme.of(context).colorScheme.surfaceContainer
+                  ],
                 ),
               ),
             ),
@@ -216,11 +220,12 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                     children: [
                       CircleAvatar(
                         radius: 44,
-                        backgroundColor: AppColors.darkPrimary,
+                        backgroundColor:
+                            Theme.of(context).colorScheme.primaryContainer,
                         child: Text(
                           _initials,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontFamily: 'Syne',
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
@@ -235,9 +240,12 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                             width: 20,
                             height: 20,
                             decoration: BoxDecoration(
-                              color: AppColors.darkSuccess,
+                              color: Theme.of(context).colorScheme.success,
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
+                              border: Border.all(
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface,
+                                  width: 2),
                             ),
                           ),
                         ),
@@ -246,8 +254,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                   const SizedBox(height: 12),
                   Text(
                     _mechanicName,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontFamily: 'Syne',
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
@@ -258,8 +266,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                     _skills.isNotEmpty
                         ? _skills.take(3).join(' · ')
                         : 'Skills unavailable',
-                    style: const TextStyle(
-                      color: AppColors.darkTextSecondary,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontFamily: 'DM Sans',
                       fontSize: 13,
                     ),
@@ -277,6 +285,7 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
   // ── Stats row ─────────────────────────────────────────────────────────────
 
   Widget _buildStatsRow() {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Row(
@@ -290,16 +299,15 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                   _reputation == null
                       ? _bid.ratingLabel
                       : _reputation!.rating.toStringAsFixed(1),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: colors.onSurface,
                     fontFamily: 'Syne',
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(width: 3),
-                const Icon(Icons.star_rounded,
-                    color: AppColors.darkAccent, size: 18),
+                Icon(Icons.star_rounded, color: colors.secondary, size: 18),
               ],
             ),
             label: 'Rating',
@@ -307,8 +315,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
           _StatCard(
             value: Text(
               _bid.totalJobs?.toString() ?? '?',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.onSurface,
                 fontFamily: 'Syne',
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -320,8 +328,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
           _StatCard(
             value: Text(
               _bid.eta?.toString() ?? '?',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.onSurface,
                 fontFamily: 'Syne',
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -353,6 +361,7 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
   // ── Tabs ──────────────────────────────────────────────────────────────────
 
   Widget _buildTabs() {
+    final colors = Theme.of(context).colorScheme;
     const tabs = ['Reviews', 'About'];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -367,15 +376,15 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
                 decoration: BoxDecoration(
-                  color: active ? AppColors.darkPrimary : AppColors.darkSurface,
+                  color: active ? colors.primary : colors.surfaceContainer,
                   border:
-                      active ? null : Border.all(color: AppColors.darkBorder),
+                      active ? null : Border.all(color: colors.outlineVariant),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   tabs[i],
                   style: TextStyle(
-                    color: active ? Colors.white : AppColors.darkTextSecondary,
+                    color: active ? colors.onPrimary : colors.onSurfaceVariant,
                     fontFamily: 'DM Sans',
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -400,52 +409,53 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
           }));
 
   Widget _buildAboutTab() {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.darkSurface,
-          border: Border.all(color: AppColors.darkBorder),
+          color: colors.surfaceContainer,
+          border: Border.all(color: colors.outlineVariant),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           children: [
             _AboutRow(
               icon: Icons.location_on_rounded,
-              iconColor: AppColors.darkPrimary,
+              iconColor: colors.primary,
               label: 'Shop Location',
               value: _bid.shopAddress ?? 'Unavailable',
-              valueColor: Colors.white,
+              valueColor: colors.onSurface,
             ),
-            const Divider(color: AppColors.darkBorder, height: 20),
+            Divider(color: colors.outlineVariant, height: 20),
             _AboutRow(
               icon: Icons.access_time_rounded,
-              iconColor: AppColors.darkPrimary,
+              iconColor: colors.primary,
               label: 'Offer ETA',
               value: _bid.eta == null ? 'Unavailable' : '${_bid.eta} min',
-              valueColor: Colors.white,
+              valueColor: colors.onSurface,
             ),
-            const Divider(color: AppColors.darkBorder, height: 20),
+            Divider(color: colors.outlineVariant, height: 20),
             if (_bid.estimatedBookingAt case final estimate?)
               _AboutRow(
                 icon: Icons.event_outlined,
-                iconColor: AppColors.darkPrimary,
+                iconColor: colors.primary,
                 label: 'Estimated booking time',
                 value: localBookingTime(estimate),
-                valueColor: Colors.white,
+                valueColor: colors.onSurface,
               ),
             _AboutRow(
               icon: Icons.badge_outlined,
-              iconColor: AppColors.darkPrimary,
+              iconColor: colors.primary,
               label: 'CNIC verification',
               value: _bid.cnicStatusLabel,
-              valueColor: Colors.white,
+              valueColor: colors.onSurface,
             ),
-            const Divider(color: AppColors.darkBorder, height: 20),
+            Divider(color: colors.outlineVariant, height: 20),
             _AboutRow(
               icon: Icons.verified_rounded,
-              iconColor: AppColors.darkSuccess,
+              iconColor: colors.success,
               label: 'Approval',
               value: _bid.isApproved == null
                   ? 'Unavailable'
@@ -453,8 +463,8 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                       ? 'Approved'
                       : 'Not approved',
               valueColor: _bid.isApproved == true
-                  ? AppColors.darkSuccess
-                  : AppColors.darkTextSecondary,
+                  ? colors.success
+                  : colors.onSurfaceVariant,
             ),
           ],
         ),
@@ -465,14 +475,15 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
   // ── Bottom accept bar ─────────────────────────────────────────────────────
 
   Widget _buildBottomBar() {
+    final colors = Theme.of(context).colorScheme;
     return Positioned(
       bottom: 0,
       left: 0,
       right: 0,
       child: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.darkSurface,
-          border: Border(top: BorderSide(color: AppColors.darkBorder)),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          border: Border(top: BorderSide(color: colors.outlineVariant)),
         ),
         child: SafeArea(
           top: false,
@@ -484,18 +495,18 @@ class _MechanicProfileViewState extends State<MechanicProfileView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
+                    Text(
                       'Bid Amount',
                       style: TextStyle(
-                        color: AppColors.darkTextSecondary,
+                        color: colors.onSurfaceVariant,
                         fontFamily: 'DM Sans',
                         fontSize: 12,
                       ),
                     ),
                     Text(
                       _bid.priceLabel,
-                      style: const TextStyle(
-                        color: AppColors.darkAccent,
+                      style: TextStyle(
+                        color: colors.secondary,
                         fontFamily: 'Syne',
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -536,13 +547,14 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Expanded(
       child: Container(
         margin: const EdgeInsets.all(4),
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
         decoration: BoxDecoration(
-          color: AppColors.darkSurface,
-          border: Border.all(color: AppColors.darkBorder),
+          color: colors.surfaceContainer,
+          border: Border.all(color: colors.outlineVariant),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -551,8 +563,8 @@ class _StatCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               label,
-              style: const TextStyle(
-                color: AppColors.darkTextSecondary,
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
                 fontFamily: 'DM Sans',
                 fontSize: 11,
               ),
@@ -590,8 +602,8 @@ class _AboutRow extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           label,
-          style: const TextStyle(
-            color: AppColors.darkTextSecondary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontFamily: 'DM Sans',
             fontSize: 13,
           ),

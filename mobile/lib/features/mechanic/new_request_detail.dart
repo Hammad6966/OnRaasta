@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_theme.dart';
+import '../../core/theme/onraasta_map_style.dart';
 import '../../models/bid_model.dart';
 import '../../providers/opportunity_controller.dart';
 import '../../services/assignment_service.dart';
@@ -65,6 +66,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final detail = _opportunity.canBid ? _opportunity.request : null;
     final request = JobRequest.fromJson(detail ?? job);
     final ai = request.aiDiagnosis;
@@ -83,7 +85,6 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
     ].join(' ');
 
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: Column(
           children: [
@@ -99,20 +100,20 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
-                        border: Border.all(color: AppColors.darkBorder),
+                        color: colors.surfaceContainer,
+                        border: Border.all(color: colors.outlineVariant),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.arrow_back_rounded,
-                          color: Colors.white, size: 20),
+                      child: Icon(Icons.arrow_back_rounded,
+                          color: colors.onSurface, size: 20),
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Job Request',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: colors.onSurface,
                         fontFamily: 'Syne',
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
@@ -123,15 +124,15 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: AppColors.darkSuccess.withOpacity(0.15),
+                      color: colors.success.withValues(alpha: 0.15),
                       border: Border.all(
-                          color: AppColors.darkSuccess.withOpacity(0.4)),
+                          color: colors.success.withValues(alpha: 0.4)),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       request.timeAgo,
-                      style: const TextStyle(
-                        color: AppColors.darkSuccess,
+                      style: TextStyle(
+                        color: colors.success,
                         fontFamily: 'DM Sans',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -157,7 +158,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                     // Location card
                     _SectionCard(
                       icon: Icons.location_on_rounded,
-                      iconColor: AppColors.darkError,
+                      iconColor: colors.error,
                       title: 'Location',
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,8 +168,8 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                                 (pin == null
                                     ? 'Location preview unavailable'
                                     : 'Pinned breakdown location'),
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: colors.onSurface,
                               fontFamily: 'DM Sans',
                               fontSize: 14,
                               height: 1.4,
@@ -179,6 +180,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                             SizedBox(
                                 height: 170,
                                 child: GoogleMap(
+                                  style: onRaastaMapStyle(context),
                                   key: ValueKey(pin),
                                   initialCameraPosition:
                                       CameraPosition(target: pin, zoom: 14),
@@ -196,13 +198,13 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                           const SizedBox(height: 8),
                           Row(
                             children: [
-                              const Icon(Icons.near_me_rounded,
-                                  color: AppColors.darkTextSecondary, size: 14),
+                              Icon(Icons.near_me_rounded,
+                                  color: colors.onSurfaceVariant, size: 14),
                               const SizedBox(width: 4),
                               Text(
                                 request.distanceLabel,
-                                style: const TextStyle(
-                                  color: AppColors.darkTextSecondary,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
                                   fontFamily: 'DM Sans',
                                   fontSize: 13,
                                 ),
@@ -217,7 +219,7 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                     if (vehicleLabel.isNotEmpty) ...[
                       _SectionCard(
                           icon: Icons.directions_car,
-                          iconColor: AppColors.darkPrimary,
+                          iconColor: colors.primary,
                           title: 'Vehicle',
                           child: Text(vehicleLabel)),
                       const SizedBox(height: 12),
@@ -226,12 +228,12 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                     // Description card
                     _SectionCard(
                       icon: Icons.description_rounded,
-                      iconColor: AppColors.darkPrimary,
+                      iconColor: colors.primary,
                       title: 'Problem Description',
                       child: Text(
                         request.description,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: colors.onSurface,
                           fontFamily: 'DM Sans',
                           fontSize: 14,
                           height: 1.6,
@@ -254,9 +256,9 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
             // ── Bottom action buttons ─────────────────────────────────────────
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-              decoration: const BoxDecoration(
-                color: AppColors.darkSurface,
-                border: Border(top: BorderSide(color: AppColors.darkBorder)),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                border: Border(top: BorderSide(color: colors.outlineVariant)),
               ),
               child: Row(
                 children: [
@@ -265,15 +267,15 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                       onPressed:
                           !_declining && _opportunity.isOpen ? _decline : null,
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: AppColors.darkBorder),
+                        side: BorderSide(color: colors.outlineVariant),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Decline / withdraw',
                         style: TextStyle(
-                          color: AppColors.darkTextSecondary,
+                          color: colors.onSurfaceVariant,
                           fontFamily: 'DM Sans',
                           fontWeight: FontWeight.w600,
                           fontSize: 15,
@@ -289,7 +291,8 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                           ? () => context.push('/submit-bid', extra: job)
                           : null,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.darkPrimary,
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
@@ -298,13 +301,11 @@ class _NewRequestDetailScreenState extends State<NewRequestDetailScreen> {
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.gavel_rounded,
-                              color: Colors.white, size: 18),
+                          Icon(Icons.gavel_rounded, size: 18),
                           SizedBox(width: 8),
                           Text(
                             'Place a Bid',
                             style: TextStyle(
-                              color: Colors.white,
                               fontFamily: 'DM Sans',
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
@@ -352,7 +353,7 @@ class _InfoRow extends StatelessWidget {
               icon: Icons.auto_fix_high_rounded,
               value: request.faultLabel!,
               label: 'Fault',
-              valueColor: AppColors.darkWarning,
+              valueColor: Theme.of(context).colorScheme.warning,
               expand: true,
             ),
           ),
@@ -366,25 +367,26 @@ class _InfoChip extends StatelessWidget {
   final IconData icon;
   final String value;
   final String label;
-  final Color valueColor;
+  final Color? valueColor;
   final bool expand;
 
   const _InfoChip({
     required this.icon,
     required this.value,
     required this.label,
-    this.valueColor = Colors.white,
+    this.valueColor,
     this.expand = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final content = Container(
       width: expand ? double.infinity : null,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.darkSurface,
-        border: Border.all(color: AppColors.darkBorder),
+        color: colors.surfaceContainer,
+        border: Border.all(color: colors.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -393,12 +395,12 @@ class _InfoChip extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: AppColors.darkTextSecondary, size: 13),
+              Icon(icon, color: colors.onSurfaceVariant, size: 13),
               const SizedBox(width: 4),
               Text(
                 label.toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.darkTextSecondary,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
                   fontFamily: 'DM Sans',
                   fontSize: 10,
                   letterSpacing: 0.6,
@@ -410,7 +412,7 @@ class _InfoChip extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              color: valueColor,
+              color: valueColor ?? colors.onSurface,
               fontFamily: 'DM Sans',
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -443,12 +445,13 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.darkSurface,
-        border: Border.all(color: AppColors.darkBorder),
+        color: colors.surfaceContainer,
+        border: Border.all(color: colors.outlineVariant),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -460,8 +463,8 @@ class _SectionCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.darkTextSecondary,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
                   fontFamily: 'DM Sans',
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -486,6 +489,7 @@ class _AiDiagnosisCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final faultClass =
         (ai['fault_class'] as String? ?? 'Unknown').replaceAll('_', ' ');
     final confidence = (ai['confidence'] as num?)?.toDouble() ?? 0.0;
@@ -497,8 +501,8 @@ class _AiDiagnosisCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1B2E),
-        border: Border.all(color: AppColors.darkWarning.withOpacity(0.35)),
+        color: colors.surfaceContainer,
+        border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -510,18 +514,18 @@ class _AiDiagnosisCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.darkWarning.withOpacity(0.15),
+                  color: colors.warning.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.psychology_rounded,
-                    color: AppColors.darkWarning, size: 16),
+                child: Icon(Icons.psychology_rounded,
+                    color: colors.warning, size: 16),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'AI Diagnosis',
                   style: TextStyle(
-                    color: AppColors.darkWarning,
+                    color: colors.warning,
                     fontFamily: 'Syne',
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -530,8 +534,8 @@ class _AiDiagnosisCard extends StatelessWidget {
               ),
               Text(
                 '${(confidence * 100).toInt()}% confidence',
-                style: const TextStyle(
-                  color: AppColors.darkTextSecondary,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
                   fontFamily: 'DM Sans',
                   fontSize: 12,
                 ),
@@ -544,8 +548,8 @@ class _AiDiagnosisCard extends StatelessWidget {
           // Fault class
           Text(
             faultClass.toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: colors.onSurface,
               fontFamily: 'Syne',
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -557,8 +561,8 @@ class _AiDiagnosisCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Skill required: $skillRequired',
-              style: const TextStyle(
-                color: AppColors.darkTextSecondary,
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
                 fontFamily: 'DM Sans',
                 fontSize: 13,
               ),
@@ -571,18 +575,18 @@ class _AiDiagnosisCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.darkBg,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
-                const Icon(Icons.monetization_on_rounded,
-                    color: AppColors.darkSuccess, size: 16),
+                Icon(Icons.monetization_on_rounded,
+                    color: colors.success, size: 16),
                 const SizedBox(width: 8),
-                const Text(
+                Text(
                   'Estimated Cost:',
                   style: TextStyle(
-                    color: AppColors.darkTextSecondary,
+                    color: colors.onSurfaceVariant,
                     fontFamily: 'DM Sans',
                     fontSize: 13,
                   ),
@@ -590,8 +594,8 @@ class _AiDiagnosisCard extends StatelessWidget {
                 const Spacer(),
                 Text(
                   'PKR $costMin – $costMax',
-                  style: const TextStyle(
-                    color: AppColors.darkSuccess,
+                  style: TextStyle(
+                    color: colors.success,
                     fontFamily: 'DM Sans',
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

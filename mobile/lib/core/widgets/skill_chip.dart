@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
+
+import '../theme/onraasta_theme.dart';
 
 class SkillChip extends StatelessWidget {
   final String label;
@@ -10,10 +11,8 @@ class SkillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final color = isVerified
-        ? (dark ? AppColors.darkSuccess : AppColors.lightSuccess)
-        : (dark ? AppColors.darkWarning : AppColors.lightWarning);
+    final colors = theme.colorScheme;
+    final color = isVerified ? colors.success : colors.warning;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(

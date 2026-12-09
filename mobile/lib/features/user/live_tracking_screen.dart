@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_map_style.dart';
 import '../../core/widgets/map_dashboard.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/status_badge.dart';
@@ -23,17 +23,6 @@ import '../shared/job_contact_actions.dart';
 import 'safety_screen.dart';
 
 // ── Dark map style (same as M05) ──────────────────────────────────────────────
-
-const _darkMapStyle = '''[
-  {"elementType":"geometry","stylers":[{"color":"#050A14"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#94A3B8"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#050A14"}]},
-  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#0F2040"}]},
-  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1E3A5F"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0D1B2E"}]},
-  {"featureType":"poi","stylers":[{"visibility":"off"}]},
-  {"featureType":"transit","stylers":[{"visibility":"off"}]}
-]''';
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
@@ -269,6 +258,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                 fit: StackFit.expand,
                 children: [
                   GoogleMap(
+                    style: onRaastaMapStyle(context),
                     initialCameraPosition:
                         CameraPosition(target: center, zoom: 14),
                     markers: _markers,
@@ -277,9 +267,6 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                     zoomControlsEnabled: false,
                     mapToolbarEnabled: false,
                     compassEnabled: false,
-                    style: Theme.of(context).brightness == Brightness.dark
-                        ? _darkMapStyle
-                        : null,
                     padding: const EdgeInsets.only(
                         bottom: MapHero.attributionPadding),
                     onMapCreated: (controller) {
@@ -402,6 +389,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
   }
 
   Widget _buildProgressTracker() {
+    final colors = Theme.of(context).colorScheme;
     return Row(
       children: [
         for (int i = 0; i < _steps.length; i++) ...[
@@ -413,15 +401,15 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                   height: 32,
                   decoration: BoxDecoration(
                     color: i <= _currentStep
-                        ? AppColors.darkPrimary
-                        : AppColors.darkSurfaceVariant,
+                        ? colors.primary
+                        : colors.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(
                     _steps[i].icon,
                     color: i <= _currentStep
-                        ? Colors.white
-                        : AppColors.darkTextSecondary,
+                        ? colors.onPrimary
+                        : colors.onSurfaceVariant,
                     size: 16,
                   ),
                 ),
@@ -430,8 +418,8 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                   _steps[i].label,
                   style: TextStyle(
                     color: i <= _currentStep
-                        ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
                     fontFamily: 'DM Sans',
                     fontSize: 10,
                   ),
@@ -445,9 +433,8 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
               child: Container(
                 height: 2,
                 margin: const EdgeInsets.only(bottom: 18),
-                color: i < _currentStep
-                    ? AppColors.darkPrimary
-                    : AppColors.darkBorder,
+                color:
+                    i < _currentStep ? colors.primary : colors.outlineVariant,
               ),
             ),
         ],

@@ -5,7 +5,6 @@ import '../../services/ai_service.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_card.dart';
@@ -170,7 +169,8 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
     } on BidFlowException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e.message), backgroundColor: AppColors.darkError));
+          content: Text(e.message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error))));
       if (e.statusCode == 401) {
         context.go('/login');
       } else {
@@ -287,7 +287,8 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
             Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(_controller.error!,
-                    style: const TextStyle(color: AppColors.darkError))),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error))),
           Expanded(
             child: sorted.isEmpty
                 ? _controller.loading
@@ -381,11 +382,11 @@ class _BidCard extends StatelessWidget {
                 // Avatar
                 CircleAvatar(
                   radius: 24,
-                  backgroundColor: AppColors.darkPrimary,
+                  backgroundColor: colors.primaryContainer,
                   child: Text(
                     initials,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: colors.onSurface,
                       fontFamily: 'Syne',
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -408,8 +409,8 @@ class _BidCard extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 4,
                         children: [
-                          const Icon(Icons.star_rounded,
-                              color: AppColors.darkAccent, size: 14),
+                          Icon(Icons.star_rounded,
+                              color: colors.secondary, size: 14),
                           Text(recommendation?.ratingLabel ?? bid.ratingLabel,
                               style: typography.bodySmall),
                         ],
@@ -424,8 +425,8 @@ class _BidCard extends StatelessWidget {
                 ),
 
                 if (bid.isNew)
-                  const Icon(Icons.fiber_new_rounded,
-                      color: AppColors.darkAccent, semanticLabel: 'New offer'),
+                  Icon(Icons.fiber_new_rounded,
+                      color: colors.secondary, semanticLabel: 'New offer'),
               ],
             ),
             const SizedBox(height: 12),

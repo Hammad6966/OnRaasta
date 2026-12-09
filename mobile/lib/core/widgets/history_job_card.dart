@@ -1,3 +1,4 @@
+import '../theme/onraasta_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../models/history_models.dart';
@@ -6,7 +7,6 @@ import '../../services/history_service.dart';
 import '../../services/assignment_service.dart';
 import '../../services/profile_service.dart';
 import '../../services/auth_service.dart';
-import '../theme/app_colors.dart';
 import 'status_badge.dart';
 
 class HistoryJobCard extends StatelessWidget {
@@ -19,63 +19,65 @@ class HistoryJobCard extends StatelessWidget {
   final HistoryService service;
   final bool mechanic;
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-            color: AppColors.darkSurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.darkBorder)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.build_rounded, color: AppColors.darkPrimary),
-            const SizedBox(width: 12),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(job.description,
-                      style: const TextStyle(
-                          fontFamily: 'Syne',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white)),
-                  if (!mechanic)
-                    Text(job.mechanicName,
-                        style: const TextStyle(
-                            color: AppColors.darkTextSecondary)),
-                ])),
-            StatusBadge(status: job.status)
-          ]),
-          const Divider(color: AppColors.darkBorder),
-          Text(job.date,
-              style: const TextStyle(color: AppColors.darkTextSecondary)),
-          Text(
-              '${job.data['pricingStatus'] == 'booked' ? 'Booked' : 'Agreed'}: ${job.total}',
-              style: const TextStyle(color: AppColors.darkAccent)),
-          if (mechanic && job.data['pricingStatus'] == 'booked')
-            Text('Calculated net: ${pkr(job.pricing['netMinor'])}',
-                style: const TextStyle(color: AppColors.darkSuccess)),
-          TextButton(
-              onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _JobDetail(
-                      id: job.id, service: service, mechanic: mechanic)),
-              child: const Text('View Details')),
-          TextButton(
-              onPressed: () => context.push('/jobs/${job.id}/files'),
-              child: Text(job.status == 'completed' ? 'Photos and receipt' : 'Job photos')),
-          if (job.data['disputeId'] != null ||
-              job.status == 'disputed' ||
-              !mechanic && job.status == 'in_progress')
-            TextButton(
-              onPressed: () => context.push('/jobs/${job.id}/dispute'),
-              child: Text(job.status == 'in_progress'
-                  ? 'Raise dispute'
-                  : 'View dispute'),
-            ),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.outlineVariant)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.build_rounded, color: colors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(job.description,
+                    style: TextStyle(
+                        fontFamily: 'Syne',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface)),
+                if (!mechanic)
+                  Text(job.mechanicName,
+                      style: TextStyle(color: colors.onSurfaceVariant)),
+              ])),
+          StatusBadge(status: job.status)
         ]),
-      );
+        Divider(color: colors.outlineVariant),
+        Text(job.date, style: TextStyle(color: colors.onSurfaceVariant)),
+        Text(
+            '${job.data['pricingStatus'] == 'booked' ? 'Booked' : 'Agreed'}: ${job.total}',
+            style: TextStyle(color: colors.secondary)),
+        if (mechanic && job.data['pricingStatus'] == 'booked')
+          Text('Calculated net: ${pkr(job.pricing['netMinor'])}',
+              style: TextStyle(color: colors.success)),
+        TextButton(
+            onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _JobDetail(
+                    id: job.id, service: service, mechanic: mechanic)),
+            child: const Text('View Details')),
+        TextButton(
+            onPressed: () => context.push('/jobs/${job.id}/files'),
+            child: Text(job.status == 'completed'
+                ? 'Photos and receipt'
+                : 'Job photos')),
+        if (job.data['disputeId'] != null ||
+            job.status == 'disputed' ||
+            !mechanic && job.status == 'in_progress')
+          TextButton(
+            onPressed: () => context.push('/jobs/${job.id}/dispute'),
+            child: Text(
+                job.status == 'in_progress' ? 'Raise dispute' : 'View dispute'),
+          ),
+      ]),
+    );
+  }
 }
 
 class _JobDetail extends StatefulWidget {
@@ -155,7 +157,6 @@ class _JobDetailState extends State<_JobDetail> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-          backgroundColor: AppColors.darkSurface,
           title: const Text('Job Details'),
           content: SingleChildScrollView(
               child: Column(
@@ -184,7 +185,8 @@ class _JobDetailState extends State<_JobDetail> {
                 ],
                 if (error != null)
                   Text(error!,
-                      style: const TextStyle(color: AppColors.darkError)),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
               ])),
           actions: [
             TextButton(

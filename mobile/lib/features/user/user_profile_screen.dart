@@ -10,7 +10,7 @@ import '../../models/history_models.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_card.dart';
 import '../../core/widgets/onraasta_logo.dart';
@@ -214,6 +214,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -271,8 +272,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               if (_profile.loading)
                 const Center(child: CircularProgressIndicator()),
               if (_profile.error != null) ...[
-                Text(_profile.error!,
-                    style: const TextStyle(color: AppColors.darkError)),
+                Text(_profile.error!, style: TextStyle(color: colors.error)),
                 TextButton(
                     onPressed: _profile.load, child: const Text('Retry')),
               ],
@@ -283,19 +283,17 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                       null) ...[
                     Text(
                         'Completed jobs: ${objectMap(_profile.user!['statistics'])['completedJobs']}',
-                        style: const TextStyle(
-                            color: AppColors.darkTextSecondary)),
+                        style: TextStyle(color: colors.onSurfaceVariant)),
                     Text(
                         'Booked completed amount: ${pkr(objectMap(_profile.user!['statistics'])['pricedJobs'] == 0 && (objectMap(_profile.user!['statistics'])['unpricedJobs'] as int? ?? 0) > 0 ? null : objectMap(_profile.user!['statistics'])['grossMinor'])}',
-                        style: const TextStyle(
-                            color: AppColors.darkTextSecondary)),
+                        style: TextStyle(color: colors.onSurfaceVariant)),
                     if ((objectMap(_profile.user!['statistics'])['unpricedJobs']
                                 as int? ??
                             0) >
                         0)
-                      const Text(
+                      Text(
                           'Some historical prices are unavailable; totals include priced jobs only.',
-                          style: TextStyle(color: AppColors.darkWarning)),
+                          style: TextStyle(color: colors.warning)),
                   ],
                   if (_profile.user!['email'] != null)
                     Center(child: Text(_profile.user!['email'])),
@@ -315,8 +313,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                   for (final v in _profile.vehicles)
                     Card(
                         child: ListTile(
-                      leading: const Icon(Icons.directions_car,
-                          color: AppColors.darkPrimary),
+                      leading:
+                          Icon(Icons.directions_car, color: colors.primary),
                       title: Text('${v['make'] ?? ''} ${v['model'] ?? ''}'),
                       subtitle: Text(
                           '${v['plate']} ? ${v['year'] ?? ''} ${v['color'] ?? ''}${v['isPrimary'] == true ? ' ? Primary' : ''}'),
@@ -336,9 +334,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     )),
                   _DashedAddCard(
                       icon: Icons.add,
-                      iconColor: AppColors.darkPrimary,
+                      iconColor: colors.primary,
                       label: 'Add Vehicle',
-                      labelColor: AppColors.darkPrimary,
+                      labelColor: colors.primary,
                       onTap: () {
                         if (!_profile.saving) _editVehicle();
                       }),
@@ -352,8 +350,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     Card(
                         child: ListTile(
                       onTap: _profile.saving ? null : () => _editContact(i),
-                      leading: const Icon(Icons.emergency,
-                          color: AppColors.darkError),
+                      leading: Icon(Icons.emergency, color: colors.error),
                       title: Text(_contacts[i]['name'] ?? ''),
                       subtitle: Text([
                         _contacts[i]['phone'] ?? '',
@@ -368,9 +365,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                     )),
                   _DashedAddCard(
                       icon: Icons.add,
-                      iconColor: AppColors.darkError,
+                      iconColor: colors.error,
                       label: 'Add Emergency Contact',
-                      labelColor: AppColors.darkError,
+                      labelColor: colors.error,
                       onTap: () {
                         if (_profile.saving) return;
                         if (_contacts.length < 5) {
@@ -453,10 +450,11 @@ class _DashedAddCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF0F2040),
+          color: Theme.of(context).colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: const Color(0xFF1E3A5F), style: BorderStyle.solid),
+              color: Theme.of(context).colorScheme.outlineVariant,
+              style: BorderStyle.solid),
         ),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, color: iconColor, size: 20),

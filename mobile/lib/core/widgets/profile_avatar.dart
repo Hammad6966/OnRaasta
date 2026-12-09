@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 import '../../services/media_service.dart';
 import '../../services/auth_service.dart';
 import 'file_upload_dialog.dart';
@@ -72,7 +73,8 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
             future: image,
             builder: (_, result) => CircleAvatar(
                   radius: widget.radius,
-                  backgroundColor: const Color(0xFF0F2040),
+                  backgroundColor:
+                      Theme.of(context).colorScheme.surfaceContainer,
                   backgroundImage:
                       result.hasData ? MemoryImage(result.data!) : null,
                   child: result.hasData
@@ -83,7 +85,7 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
                               : widget.name.trim()[0].toUpperCase(),
                           style: TextStyle(
                               fontSize: widget.radius * .65,
-                              color: Colors.white)),
+                              color: Theme.of(context).colorScheme.onSurface)),
                 )),
         if (widget.onChanged != null)
           Positioned(
@@ -92,7 +94,8 @@ class _ProfileAvatarState extends State<ProfileAvatar> {
               child: IconButton.filled(
                   tooltip: 'Change profile photo',
                   style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFF97316)),
+                      backgroundColor: AppColors.lightAccent,
+                      foregroundColor: AppColors.lightTextPrimary),
                   onPressed: widget.userId == null ? null : edit,
                   icon: const Icon(Icons.camera_alt_outlined, size: 20))),
       ]);

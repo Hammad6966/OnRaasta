@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../services/breakdown_speech_service.dart';
-import '../theme/app_colors.dart';
 
 class BreakdownVoiceInput extends StatefulWidget {
   const BreakdownVoiceInput({
@@ -249,21 +248,22 @@ class _BreakdownVoiceInputState extends State<BreakdownVoiceInput>
                             : _prepare,
                 icon: Icon(_running ? Icons.stop_circle_outlined : Icons.mic),
                 color: _listening
-                    ? AppColors.darkError
-                    : AppColors.darkTextSecondary,
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ],
           ),
           if (_open) ...[
-            const Divider(color: AppColors.darkBorder),
+            Divider(color: Theme.of(context).colorScheme.outlineVariant),
             if (_languages.isNotEmpty)
               DropdownButton<String>(
                 hint: const Text('Speech language'),
                 value: _languages.any((item) => item.id == _locale)
                     ? _locale
                     : null,
-                dropdownColor: AppColors.darkSurface,
-                style: const TextStyle(color: Colors.white),
+                dropdownColor: Theme.of(context).colorScheme.surfaceContainer,
+                style:
+                    TextStyle(color: Theme.of(context).colorScheme.onSurface),
                 items: [
                   for (final language in _languages)
                     DropdownMenuItem(
@@ -280,9 +280,9 @@ class _BreakdownVoiceInputState extends State<BreakdownVoiceInput>
                       },
               ),
             if (_languages.length == 1 && _languages.single.label == 'English')
-              const Text(
-                  'Urdu is unavailable through this device’s speech service.',
-                  style: TextStyle(color: AppColors.darkTextSecondary)),
+              Text('Urdu is unavailable through this device’s speech service.',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
             if (_preparing || _running)
               Semantics(
                 liveRegion: true,
@@ -294,23 +294,27 @@ class _BreakdownVoiceInputState extends State<BreakdownVoiceInput>
                           : _listening
                               ? 'Listening…'
                               : 'Starting microphone…',
-                  style: const TextStyle(color: AppColors.darkTextSecondary),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             if (_problem case final problem?)
               Semantics(
                 liveRegion: true,
                 child: Text(problem.message,
-                    style: const TextStyle(color: AppColors.darkTextSecondary)),
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
             if (_hint case final hint?)
               Text(hint,
-                  style: const TextStyle(color: AppColors.darkTextSecondary)),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
             if (_draft.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child:
-                    Text(_draft, style: const TextStyle(color: Colors.white)),
+                child: Text(_draft,
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface)),
               ),
             Wrap(
               spacing: 8,

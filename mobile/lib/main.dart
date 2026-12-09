@@ -10,6 +10,7 @@ import 'core/theme/dark_theme.dart';
 import 'core/navigation/app_back_button_dispatcher.dart';
 import 'core/widgets/home_tab_scaffold.dart';
 import 'core/theme/light_theme.dart';
+import 'core/theme/onraasta_theme.dart';
 import 'features/auth/splash_screen.dart';
 import 'features/auth/role_selection_screen.dart';
 import 'features/auth/signup_screen.dart';
@@ -46,12 +47,6 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-
-  // Transparent status bar
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-  ));
 
   // Load .env
   await dotenv.load(fileName: '.env');
@@ -392,6 +387,10 @@ class _OnRaastaAppState extends ConsumerState<OnRaastaApp> {
       theme: lightTheme,
       darkTheme: darkTheme,
       themeMode: themeMode,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: onRaastaSystemUi(Theme.of(context)),
+        child: child!,
+      ),
       routerDelegate: _router.routerDelegate,
       routeInformationParser: _router.routeInformationParser,
       routeInformationProvider: _router.routeInformationProvider,

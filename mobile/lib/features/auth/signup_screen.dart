@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/onraasta_input.dart';
@@ -54,12 +54,13 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Color _segmentColor(int segmentIndex) {
-    if (segmentIndex >= _strengthLevel) return AppColors.darkBorder;
+    final colors = Theme.of(context).colorScheme;
+    if (segmentIndex >= _strengthLevel) return colors.outlineVariant;
     return switch (_strengthLevel) {
-      1 => AppColors.darkError,
-      2 => AppColors.darkWarning,
-      3 => AppColors.darkPrimary,
-      _ => AppColors.darkSuccess,
+      1 => colors.error,
+      2 => colors.warning,
+      3 => colors.primary,
+      _ => colors.success,
     };
   }
 
@@ -97,8 +98,9 @@ class _SignupScreenState extends State<SignupScreen> {
           'Registration failed. Please try again.';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(message, style: GoogleFonts.dmSans()),
-          backgroundColor: AppColors.darkError,
+          content: Text(message,
+              style: GoogleFonts.dmSans(
+                  color: Theme.of(context).colorScheme.error)),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -116,6 +118,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -137,12 +140,12 @@ class _SignupScreenState extends State<SignupScreen> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: AppColors.darkSurface,
+                          color: colors.surfaceContainer,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.darkBorder),
+                          border: Border.all(color: colors.outlineVariant),
                         ),
-                        child: const Icon(Icons.arrow_back,
-                            color: Colors.white, size: 20),
+                        child: Icon(Icons.arrow_back,
+                            color: colors.onSurface, size: 20),
                       ),
                     ),
                     const OnRaastaLogo(),
@@ -156,7 +159,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   style: GoogleFonts.syne(
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: colors.onSurface,
                   ),
                 ),
 
@@ -166,7 +169,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   'Join OnRaasta as a ${widget.role == 'user' ? 'driver' : 'mechanic'}',
                   style: GoogleFonts.dmSans(
                     fontSize: 14,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
 
@@ -180,7 +183,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   hint: 'Ahmad Khan',
                   prefixIcon: Icon(
                     Icons.person_outline,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                     size: 20,
                   ),
                   validator: nameError,
@@ -202,7 +205,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   hint: 'ahmad@email.com',
                   prefixIcon: Icon(
                     Icons.email_outlined,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                     size: 20,
                   ),
                   keyboardType: TextInputType.emailAddress,
@@ -219,7 +222,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   hint: 'Min 8 characters',
                   prefixIcon: Icon(
                     Icons.lock_outline,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                     size: 20,
                   ),
                   obscureText: _obscurePassword,
@@ -230,7 +233,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       _obscurePassword
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: colors.onSurfaceVariant,
                       size: 20,
                     ),
                   ),
@@ -276,7 +279,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       'Already have an account? ',
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     GestureDetector(
@@ -285,7 +288,7 @@ class _SignupScreenState extends State<SignupScreen> {
                         'Sign In',
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
-                          color: AppColors.darkPrimary,
+                          color: colors.primary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -312,6 +315,7 @@ class _PhoneField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -320,7 +324,7 @@ class _PhoneField extends StatelessWidget {
           style: GoogleFonts.dmSans(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: colors.onSurfaceVariant,
             letterSpacing: 0.8,
           ),
         ),
@@ -333,17 +337,16 @@ class _PhoneField extends StatelessWidget {
               height: 52,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant),
+                border: Border.all(color: colors.outlineVariant),
               ),
               alignment: Alignment.center,
               child: Text(
                 '+92',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: colors.onSurfaceVariant,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -357,13 +360,13 @@ class _PhoneField extends StatelessWidget {
                 maxLength: 10,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 style: GoogleFonts.dmSans(
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: colors.onSurface,
                   fontSize: 14,
                 ),
                 decoration: InputDecoration(
                   hintText: '3001234567',
                   hintStyle: GoogleFonts.dmSans(
-                    color: const Color(0xFF4B6280),
+                    color: colors.onSurfaceVariant,
                     fontSize: 14,
                   ),
                   counterText: '',

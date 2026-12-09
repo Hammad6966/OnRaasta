@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/theme/onraasta_theme.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import '../../providers/assignment_controller.dart';
@@ -13,7 +14,6 @@ import '../../services/auth_service.dart';
 import '../../services/driver_navigation.dart';
 import '../../services/socket_service.dart';
 import '../../core/widgets/assignment_state_banner.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/status_badge.dart';
 import '../shared/job_contact_actions.dart';
@@ -163,6 +163,7 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final description =
         _booking.job['description'] as String? ?? 'No description';
     final aiDiagnosis = _booking.job['aiDiagnosis'] as Map<String, dynamic>?;
@@ -174,12 +175,10 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
 
     if (_assignment.accessDenied) {
       return Scaffold(
-          backgroundColor: AppColors.darkBg,
           body:
               SafeArea(child: AssignmentStateBanner(controller: _assignment)));
     }
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: Column(
         children: [
           // ── Top bar ──────────────────────────────────────────────────────────
@@ -236,13 +235,12 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                         if (_currentStatus == 'en_route' &&
                             !kIsWeb &&
                             defaultTargetPlatform == TargetPlatform.android)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.symmetric(horizontal: 16),
                             child: Text(
                               'Starting navigation can keep sharing your GPS until travel ends.',
                               textAlign: TextAlign.center,
-                              style:
-                                  TextStyle(color: AppColors.darkTextSecondary),
+                              style: TextStyle(color: colors.onSurfaceVariant),
                             ),
                           ),
                       ],
@@ -254,9 +252,9 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                     child: Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,10 +263,10 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                           final active = index == _stepIndex;
                           final step = _stepMeta[index];
                           final accent = done
-                              ? AppColors.darkSuccess
+                              ? colors.success.withValues(alpha: .15)
                               : active
-                                  ? AppColors.darkPrimary
-                                  : const Color(0xFF1E3A5F);
+                                  ? colors.primary
+                                  : colors.outlineVariant;
                           return Expanded(
                             child: Semantics(
                               selected: active,
@@ -280,9 +278,11 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                                     CircleAvatar(
                                       radius: 18,
                                       backgroundColor: accent,
-                                      foregroundColor: done || active
-                                          ? Colors.white
-                                          : AppColors.darkTextSecondary,
+                                      foregroundColor: done
+                                          ? colors.success
+                                          : active
+                                              ? colors.onPrimary
+                                              : colors.onSurfaceVariant,
                                       child: Icon(
                                         done ? Icons.check_rounded : step.icon,
                                         size: 16,
@@ -295,8 +295,8 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                                       style: TextStyle(
                                         fontSize: 11,
                                         color: done || active
-                                            ? Colors.white
-                                            : AppColors.darkTextSecondary,
+                                            ? colors.onSurface
+                                            : colors.onSurfaceVariant,
                                         fontWeight: active
                                             ? FontWeight.w700
                                             : FontWeight.w400,
@@ -319,18 +319,18 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                       padding: const EdgeInsets.all(16),
                       margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
                       child: Row(
                         children: [
-                          const CircleAvatar(
+                          CircleAvatar(
                             radius: 24,
-                            backgroundColor: Color(0xFF1E3A5F),
+                            backgroundColor: colors.outlineVariant,
                             child: Icon(
                               Icons.person,
-                              color: Color(0xFF94A3B8),
+                              color: colors.onSurfaceVariant,
                               size: 24,
                             ),
                           ),
@@ -338,20 +338,20 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Customer',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: Color(0xFF94A3B8),
+                                  color: colors.onSurfaceVariant,
                                 ),
                               ),
                               Text(
                                 textValue(_booking.driver['name']) ??
                                     'Customer name unavailable',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: colors.onSurface,
                                 ),
                               ),
                             ],
@@ -377,44 +377,44 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                       padding: const EdgeInsets.all(16),
                       margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Job Details',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                              color: colors.onSurface,
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             description,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
-                              color: Color(0xFF94A3B8),
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                           if (aiDiagnosis != null && faultClass.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.psychology,
-                                  color: AppColors.darkPrimary,
+                                  color: colors.primary,
                                   size: 16,
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
                                   faultClass,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
-                                    color: AppColors.darkAccent,
+                                    color: colors.secondary,
                                   ),
                                 ),
                               ],
@@ -432,22 +432,22 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                       padding: const EdgeInsets.all(16),
                       margin: const EdgeInsets.only(bottom: 24),
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
                       child: Column(
                         children: [
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Expanded(
+                              Expanded(
                                   child: Text(
                                 'Your Earnings',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: colors.onSurface,
                                 ),
                               )),
                               const SizedBox(width: 8),
@@ -455,38 +455,35 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                                   child: Text(
                                 earnings,
                                 textAlign: TextAlign.end,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.darkSuccess,
+                                  color: colors.success,
                                 ),
                               )),
                             ],
                           ),
                           Text(
                               '${money(_booking.bid.labourCost)} labour + ${money(_booking.bid.partsCost)} parts',
-                              style: const TextStyle(
-                                  color: AppColors.darkTextSecondary)),
+                              style: TextStyle(color: colors.onSurfaceVariant)),
                           Text(_booking.bid.priceLabel,
                               key: const Key('agreed-total'),
-                              style:
-                                  const TextStyle(color: AppColors.darkAccent)),
+                              style: TextStyle(color: colors.secondary)),
                           Text(
                               _booking.bid.eta == null
                                   ? 'ETA unavailable'
                                   : 'Offer ETA: ${_booking.bid.eta} min',
-                              style: const TextStyle(
-                                  color: AppColors.darkTextSecondary)),
+                              style: TextStyle(color: colors.onSurfaceVariant)),
                           const SizedBox(height: 4),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Expanded(
+                              Expanded(
                                   child: Text(
                                 'Platform fee (15%)',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF94A3B8),
+                                  color: colors.onSurfaceVariant,
                                 ),
                               )),
                               const SizedBox(width: 8),
@@ -494,9 +491,9 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                                   child: Text(
                                 fee,
                                 textAlign: TextAlign.end,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: AppColors.darkError,
+                                  color: colors.error,
                                 ),
                               )),
                             ],
@@ -512,9 +509,9 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
 
           // ── Bottom action button ──────────────────────────────────────────────
           Container(
-            decoration: const BoxDecoration(
-              color: AppColors.darkSurface,
-              border: Border(top: BorderSide(color: AppColors.darkBorder)),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainer,
+              border: Border(top: BorderSide(color: colors.outlineVariant)),
             ),
             padding: const EdgeInsets.all(16),
             child: SafeArea(

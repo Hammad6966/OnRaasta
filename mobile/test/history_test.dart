@@ -364,7 +364,8 @@ void main() {
     expect(find.text('PKR 850.00'), findsWidgets);
     expect(find.text('PKR 1,000.00'), findsWidgets);
     expect(find.text('PKR 150.00'), findsOneWidget);
-    expect(find.textContaining('not confirmed cash'), findsOneWidget);
+    expect(find.textContaining('Payments are handled outside OnRaasta'),
+        findsOneWidget);
     expect(find.textContaining('+12%'), findsNothing);
     expect(service.calls.single['earnings'], true);
   });

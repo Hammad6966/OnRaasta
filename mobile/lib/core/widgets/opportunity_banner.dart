@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
 import '../../providers/opportunity_controller.dart';
 
 class OpportunityBanner extends StatelessWidget {
@@ -16,8 +15,9 @@ class OpportunityBanner extends StatelessWidget {
                     controller.loading
                         ? 'Checking job availability…'
                         : controller.error ?? 'Availability unknown',
-                    style:
-                        const TextStyle(color: AppColors.darkTextSecondary))),
+                    style: TextStyle(
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant))),
             if (!controller.loading)
               TextButton(
                   onPressed: controller.refresh, child: const Text('Retry'))

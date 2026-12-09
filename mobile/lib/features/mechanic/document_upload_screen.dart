@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/file_upload_dialog.dart';
 import '../../core/widgets/onraasta_card.dart';
 import '../../models/bid_model.dart';
@@ -133,6 +135,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final status = data?['status'] as String? ?? 'draft';
     final files = (data?['files'] as List? ?? []).map(objectMap).toList();
     return Scaffold(
@@ -151,8 +154,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                   const SizedBox(height: 20),
                   if (loading) const LinearProgressIndicator(),
                   if (error != null) ...[
-                    Text(error!,
-                        style: const TextStyle(color: Color(0xFFEF4444))),
+                    Text(error!, style: TextStyle(color: colors.error)),
                     TextButton(
                         onPressed: load, child: const Text('Reload documents'))
                   ],
@@ -164,8 +166,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                           Text('Document status: ${status.toUpperCase()}',
                               style: TextStyle(
                                   color: status == 'verified'
-                                      ? const Color(0xFF22C55E)
-                                      : const Color(0xFFF59E0B),
+                                      ? colors.success
+                                      : colors.warning,
                                   fontWeight: FontWeight.w600)),
                           if ((data!['reason'] as String? ?? '').isNotEmpty)
                             Text(data!['reason'] as String),
@@ -209,7 +211,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                                     width: 40,
                                     height: 40,
                                     decoration: BoxDecoration(
-                                        color: const Color(0x1A2563EB),
+                                        color: colors.primaryContainer,
                                         borderRadius:
                                             BorderRadius.circular(12)),
                                     child: Icon(
@@ -219,7 +221,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                                                 ? Icons
                                                     .workspace_premium_outlined
                                                 : Icons.badge_outlined,
-                                        color: const Color(0xFF60A5FA))),
+                                        color: colors.primary)),
                                 const SizedBox(width: 12),
                                 Expanded(
                                     child: Column(

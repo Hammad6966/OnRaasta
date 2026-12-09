@@ -6,7 +6,6 @@ import '../../core/validation/account_validation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../providers/profile_controller.dart';
 import '../../services/profile_service.dart';
 import '../../models/bid_model.dart';
@@ -107,8 +106,8 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: Column(
           children: [
@@ -123,11 +122,11 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
-                      child: const Icon(Icons.arrow_back, color: Colors.white),
+                      child: Icon(Icons.arrow_back, color: colors.onSurface),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -136,7 +135,7 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                         style: GoogleFonts.syne(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
-                            color: Colors.white)),
+                            color: colors.onSurface)),
                   ),
                   const OnRaastaLogo(),
                 ],
@@ -155,12 +154,11 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                       const Center(child: CircularProgressIndicator()),
                     if (_profile.error != null)
                       Text(_profile.error!,
-                          style: const TextStyle(color: AppColors.darkError)),
+                          style: TextStyle(color: colors.error)),
                     if (_profile.user == null || _profile.error != null)
                       TextButton(onPressed: _load, child: const Text('Retry')),
                     if (_validation != null)
-                      Text(_validation!,
-                          style: const TextStyle(color: AppColors.darkError)),
+                      Text(_validation!, style: TextStyle(color: colors.error)),
                     if (_profile.mechanicProfile != null)
                       Text(
                           _profile.mechanicProfile!['isApproved'] == true
@@ -170,8 +168,7 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                                           'accountApprovalStatus'])
                                   ? 'Approval rejected or revoked - contact support'
                                   : 'Pending approval',
-                          style: const TextStyle(
-                              color: AppColors.darkTextSecondary)),
+                          style: TextStyle(color: colors.onSurfaceVariant)),
                     ListTile(
                         leading: const Icon(Icons.verified_user_outlined),
                         title: const Text('Documents & Verification'),
@@ -239,13 +236,13 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                                 horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? AppColors.darkPrimary
-                                  : AppColors.darkSurface,
+                                  ? colors.primary
+                                  : colors.surfaceContainer,
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: selected
-                                    ? AppColors.darkPrimary
-                                    : AppColors.darkBorder,
+                                    ? colors.primary
+                                    : colors.outlineVariant,
                               ),
                             ),
                             child: Text(
@@ -253,8 +250,8 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                               style: GoogleFonts.dmSans(
                                 fontSize: 13,
                                 color: selected
-                                    ? Colors.white
-                                    : const Color(0xFF94A3B8),
+                                    ? colors.onPrimary
+                                    : colors.onSurfaceVariant,
                                 fontWeight: selected
                                     ? FontWeight.w600
                                     : FontWeight.w400,
@@ -274,9 +271,9 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
                       child: Column(
                         children: [
@@ -286,23 +283,23 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                               Text('Radius',
                                   style: GoogleFonts.dmSans(
                                       fontSize: 13,
-                                      color: const Color(0xFF94A3B8))),
+                                      color: colors.onSurfaceVariant)),
                               Text(
                                 '${_serviceRadius.round()} km',
                                 style: GoogleFonts.syne(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.darkPrimary),
+                                    color: colors.primary),
                               ),
                             ],
                           ),
                           SliderTheme(
                             data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: AppColors.darkPrimary,
-                              inactiveTrackColor: AppColors.darkBorder,
-                              thumbColor: AppColors.darkPrimary,
+                              activeTrackColor: colors.primary,
+                              inactiveTrackColor: colors.outlineVariant,
+                              thumbColor: colors.primary,
                               overlayColor:
-                                  AppColors.darkPrimary.withValues(alpha: 0.2),
+                                  colors.primary.withValues(alpha: 0.2),
                             ),
                             child: Slider(
                               value: _serviceRadius,
@@ -319,11 +316,11 @@ class _MechanicProfileEditScreenState extends State<MechanicProfileEditScreen> {
                               Text('1 km',
                                   style: GoogleFonts.dmSans(
                                       fontSize: 11,
-                                      color: const Color(0xFF94A3B8))),
+                                      color: colors.onSurfaceVariant)),
                               Text('100 km',
                                   style: GoogleFonts.dmSans(
                                       fontSize: 11,
-                                      color: const Color(0xFF94A3B8))),
+                                      color: colors.onSurfaceVariant)),
                             ],
                           ),
                         ],
@@ -368,35 +365,36 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label,
             style: GoogleFonts.dmSans(
-                fontSize: 12, color: const Color(0xFF94A3B8))),
+                fontSize: 12, color: colors.onSurfaceVariant)),
         const SizedBox(height: 4),
         TextField(
           controller: controller,
           readOnly: readOnly,
           keyboardType: keyboardType,
           maxLines: maxLines,
-          style: GoogleFonts.dmSans(fontSize: 14, color: Colors.white),
+          style: GoogleFonts.dmSans(fontSize: 14, color: colors.onSurface),
           decoration: InputDecoration(
             filled: true,
-            fillColor: AppColors.darkSurface,
+            fillColor: colors.surfaceContainer,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.darkBorder),
+              borderSide: BorderSide(color: colors.outlineVariant),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.darkBorder),
+              borderSide: BorderSide(color: colors.outlineVariant),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.darkPrimary),
+              borderSide: BorderSide(color: colors.primary),
             ),
           ),
         ),

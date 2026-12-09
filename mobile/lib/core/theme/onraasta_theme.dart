@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_colors.dart';
 
@@ -12,6 +13,29 @@ class UiMetrics {
   static const pageWidth = 680.0;
 }
 
+extension OnRaastaStatusColors on ColorScheme {
+  Color get success => brightness == Brightness.dark
+      ? AppColors.darkSuccess
+      : AppColors.successInk;
+
+  Color get warning => brightness == Brightness.dark
+      ? AppColors.darkWarning
+      : AppColors.lightWarning;
+}
+
+SystemUiOverlayStyle onRaastaSystemUi(ThemeData theme) {
+  final dark = theme.brightness == Brightness.dark;
+  final icons = dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: theme.brightness,
+    systemNavigationBarColor: theme.colorScheme.surface,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
+
 ThemeData buildOnRaastaTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final ink = dark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
@@ -23,19 +47,24 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
   final link = dark ? AppColors.darkLink : AppColors.lightPrimary;
   final error = dark ? AppColors.darkError : AppColors.lightError;
   final colors = ColorScheme.fromSeed(
-          seedColor: AppColors.darkPrimary, brightness: brightness)
+          seedColor: AppColors.lightPrimary, brightness: brightness)
       .copyWith(
     primary: link,
     onPrimary: dark ? AppColors.darkBg : Colors.white,
     secondary: dark ? AppColors.darkAccent : AppColors.orangeInk,
+    onSecondary: dark ? AppColors.darkBg : Colors.white,
     secondaryContainer:
         dark ? AppColors.darkSurfaceVariant : AppColors.lightOrangeCard,
+    onSecondaryContainer: ink,
     primaryContainer:
         dark ? AppColors.darkSurfaceVariant : AppColors.lightBlueCard,
+    onPrimaryContainer: ink,
     surface: surface,
     onSurface: ink,
     onSurfaceVariant: muted,
     surfaceContainerLow: surface,
+    surfaceContainer:
+        dark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
     surfaceContainerHighest:
         dark ? AppColors.darkSurfaceVariant : AppColors.lightSurfaceVariant,
     outline: outline,
@@ -76,12 +105,14 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
 
   return base.copyWith(
     scaffoldBackgroundColor: canvas,
+    canvasColor: surface,
     textTheme: text,
     appBarTheme: AppBarTheme(
         backgroundColor: canvas,
         foregroundColor: ink,
         elevation: 0,
         scrolledUnderElevation: 0,
+        systemOverlayStyle: onRaastaSystemUi(base),
         titleTextStyle: text.titleLarge),
     cardTheme: CardThemeData(
         color: surface,
@@ -92,7 +123,7 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
             borderRadius: corners, side: BorderSide(color: outline))),
     inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: surface,
+        fillColor: colors.surfaceContainer,
         border: fieldBorder(outline),
         enabledBorder: fieldBorder(outline),
         focusedBorder: fieldBorder(link, 2),
@@ -105,7 +136,7 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
             const EdgeInsets.symmetric(horizontal: 14, vertical: 15)),
     elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.darkPrimary,
+            backgroundColor: AppColors.lightPrimary,
             foregroundColor: Colors.white,
             disabledBackgroundColor: outline,
             disabledForegroundColor: muted,
@@ -115,7 +146,7 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
             textStyle: actionText)),
     filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-            backgroundColor: AppColors.darkPrimary,
+            backgroundColor: AppColors.lightPrimary,
             foregroundColor: Colors.white,
             minimumSize: hitArea,
             shape: shape,
@@ -150,15 +181,23 @@ ThemeData buildOnRaastaTheme(Brightness brightness) {
         shape: shape),
     bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: surface,
+        modalBackgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(26)))),
     snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            dark ? AppColors.darkSurfaceVariant : AppColors.lightTextPrimary,
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        backgroundColor: colors.surfaceContainerHighest,
+        contentTextStyle: TextStyle(color: colors.onSurface, fontSize: 14),
+        actionTextColor: colors.primary,
         shape: shape),
+    popupMenuTheme: PopupMenuThemeData(
+        color: surface, surfaceTintColor: Colors.transparent),
+    dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+            backgroundColor: WidgetStatePropertyAll(surface),
+            surfaceTintColor:
+                const WidgetStatePropertyAll(Colors.transparent))),
     progressIndicatorTheme:
         ProgressIndicatorThemeData(color: link, linearTrackColor: outline),
     dividerColor: outline,

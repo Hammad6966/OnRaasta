@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/onraasta_map_style.dart';
 import '../../core/widgets/map_dashboard.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/screen_section.dart';
@@ -194,6 +195,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             MapHero(
               height: mapHeight,
               map: GoogleMap(
+                style: onRaastaMapStyle(context),
                 initialCameraPosition:
                     CameraPosition(target: mapCenter, zoom: 14),
                 markers: _markers,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/app_colors.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import 'mechanics_found_screen.dart';
@@ -79,14 +78,14 @@ class InvalidBiddingArgumentsPage extends StatelessWidget {
   const InvalidBiddingArgumentsPage({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppColors.darkBg,
         body: SafeArea(
             child: Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text(
+          Text(
               'Booking information is unavailable. Please reopen your saved job.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.darkTextSecondary)),
+              style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           TextButton(
               onPressed: () =>
                   context.canPop() ? context.pop() : context.go('/user-home'),

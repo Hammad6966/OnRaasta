@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../theme/app_colors.dart';
 import '../../services/review_service.dart';
 import '../../services/mechanic_service.dart';
 
@@ -82,7 +81,8 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (_loading) const LinearProgressIndicator(),
         if (_error != null) ...[
-          Text(_error!, style: const TextStyle(color: AppColors.darkError)),
+          Text(_error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
           TextButton(
               onPressed: () => _load(), child: const Text('Retry reviews'))
         ],
@@ -90,9 +90,10 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppColors.darkSurface,
+              color: Theme.of(context).colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.darkBorder),
+              border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant),
             ),
             child: Row(
               children: [
@@ -104,7 +105,7 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
                       style: GoogleFonts.syne(
                           fontSize: 48,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white),
+                          color: Theme.of(context).colorScheme.onSurface),
                     ),
                     Row(
                       children: List.generate(
@@ -113,7 +114,7 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
                           i < _avgRating.floor()
                               ? Icons.star_rounded
                               : Icons.star_outline_rounded,
-                          color: AppColors.darkAccent,
+                          color: Theme.of(context).colorScheme.secondary,
                           size: 16,
                         ),
                       ),
@@ -122,7 +123,9 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
                     Text(
                       '${_data!.count} verified reviews',
                       style: GoogleFonts.dmSans(
-                          fontSize: 12, color: const Color(0xFF94A3B8)),
+                          fontSize: 12,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -144,19 +147,24 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
                             Text('$star',
                                 style: GoogleFonts.dmSans(
                                     fontSize: 11,
-                                    color: const Color(0xFF94A3B8))),
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
                             const SizedBox(width: 4),
-                            const Icon(Icons.star_rounded,
-                                color: AppColors.darkAccent, size: 11),
+                            Icon(Icons.star_rounded,
+                                color: Theme.of(context).colorScheme.secondary,
+                                size: 11),
                             const SizedBox(width: 6),
                             Expanded(
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(4),
                                 child: LinearProgressIndicator(
                                   value: frac,
-                                  backgroundColor: AppColors.darkBorder,
-                                  valueColor: const AlwaysStoppedAnimation(
-                                      AppColors.darkAccent),
+                                  backgroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant,
+                                  valueColor: AlwaysStoppedAnimation(
+                                      Theme.of(context).colorScheme.secondary),
                                   minHeight: 6,
                                 ),
                               ),
@@ -165,7 +173,9 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
                             Text('$count',
                                 style: GoogleFonts.dmSans(
                                     fontSize: 11,
-                                    color: const Color(0xFF94A3B8))),
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
                           ],
                         ),
                       );
@@ -184,15 +194,16 @@ class _MechanicReviewsPanelState extends State<MechanicReviewsPanel> {
             child: Text('REVIEWS',
                 style: GoogleFonts.dmSans(
                     fontSize: 11,
-                    color: const Color(0xFF94A3B8),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     letterSpacing: 0.8)),
           ),
           const SizedBox(height: 8),
 
           // ── Review list ────────────────────────────────────
           if (_reviews.isEmpty)
-            const Text('No verified reviews yet.',
-                style: TextStyle(color: AppColors.darkTextSecondary)),
+            Text('No verified reviews yet.',
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ..._reviews.map((r) => _ReviewCard(review: r)),
           if (_data!.hasMore)
             TextButton(
@@ -208,6 +219,7 @@ class _ReviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final tags = (review['tags'] as List).cast<String>();
     final rating = review['stars'] as int;
 
@@ -215,9 +227,9 @@ class _ReviewCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.darkSurface,
+        color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.darkBorder),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,13 +239,13 @@ class _ReviewCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 18,
-                backgroundColor: const Color(0x1A2563EB),
+                backgroundColor: colors.primaryContainer,
                 child: Text(
                   ('Verified customer').substring(0, 1),
                   style: GoogleFonts.syne(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.darkPrimary),
+                      color: colors.primary),
                 ),
               ),
               const SizedBox(width: 10),
@@ -244,11 +256,11 @@ class _ReviewCard extends StatelessWidget {
                     Text('Verified customer',
                         style: GoogleFonts.dmSans(
                             fontSize: 13,
-                            color: Colors.white,
+                            color: colors.onSurface,
                             fontWeight: FontWeight.w500)),
                     Text((review['createdAt'] as String).split('T').first,
                         style: GoogleFonts.dmSans(
-                            fontSize: 11, color: const Color(0xFF94A3B8))),
+                            fontSize: 11, color: colors.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -259,7 +271,7 @@ class _ReviewCard extends StatelessWidget {
                     i < rating
                         ? Icons.star_rounded
                         : Icons.star_outline_rounded,
-                    color: AppColors.darkAccent,
+                    color: colors.secondary,
                     size: 14,
                   ),
                 ),
@@ -273,8 +285,7 @@ class _ReviewCard extends StatelessWidget {
               review['commentModerated'] == true
                   ? 'Comment removed by moderation'
                   : review['comment'] as String,
-              style: GoogleFonts.dmSans(
-                  fontSize: 13, color: const Color(0xFFCBD5E1))),
+              style: GoogleFonts.dmSans(fontSize: 13, color: colors.onSurface)),
 
           const SizedBox(height: 10),
 
@@ -287,14 +298,14 @@ class _ReviewCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.darkPrimary.withValues(alpha: 0.08),
+                      color: colors.primary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                          color: AppColors.darkPrimary.withValues(alpha: 0.3)),
+                          color: colors.primary.withValues(alpha: 0.3)),
                     ),
                     child: Text(tag,
                         style: GoogleFonts.dmSans(
-                            fontSize: 11, color: AppColors.darkPrimary)),
+                            fontSize: 11, color: colors.primary)),
                   ),
                 )
                 .toList(),

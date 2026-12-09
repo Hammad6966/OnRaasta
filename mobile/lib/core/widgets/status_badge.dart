@@ -1,5 +1,5 @@
+import '../theme/onraasta_theme.dart';
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
 
 class StatusBadge extends StatelessWidget {
   final String status;
@@ -15,16 +15,13 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final color = switch (status.toLowerCase()) {
-      'pending' ||
-      'disputed' =>
-        dark ? AppColors.darkWarning : AppColors.lightWarning,
+      'pending' || 'disputed' => Theme.of(context).colorScheme.warning,
       'bidding' || 'en_route' || 'in_progress' => theme.colorScheme.primary,
       'accepted' ||
       'arrived' ||
       'completed' =>
-        dark ? AppColors.darkSuccess : const Color(0xFF166534),
+        Theme.of(context).colorScheme.success,
       'cancelled' || 'rejected' => theme.colorScheme.error,
       'expired' || 'declined' || _ => theme.colorScheme.onSurfaceVariant,
     };

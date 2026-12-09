@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
 import '../../services/auth_service.dart';
 
 // Keep the dialog and its input alive until persistence succeeds.
@@ -79,7 +78,6 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   Widget build(BuildContext context) => PopScope(
       canPop: !pending,
       child: AlertDialog(
-        backgroundColor: AppColors.darkSurface,
         title: Text(widget.title),
         content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -89,7 +87,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
                 controller: entry.value,
                 decoration: InputDecoration(labelText: entry.key)),
           if (error != null)
-            Text(error!, style: const TextStyle(color: AppColors.darkError)),
+            Text(error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ])),
         actions: [
           TextButton(

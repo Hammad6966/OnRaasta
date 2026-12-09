@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../providers/job_tracking_publisher.dart';
-import '../theme/app_colors.dart';
 
 class JobSharingBanner extends StatelessWidget {
   final JobTrackingPublisher? publisher;
@@ -17,7 +16,8 @@ class JobSharingBanner extends StatelessWidget {
                   publisher?.message(jobId) ??
                       'Location sharing is unavailable. Reopen Mechanic Home.',
                   key: const Key('job-location-sharing'),
-                  style: const TextStyle(color: AppColors.darkTextSecondary))),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant))),
           if (publisher != null)
             TextButton(
                 onPressed: publisher!.loading

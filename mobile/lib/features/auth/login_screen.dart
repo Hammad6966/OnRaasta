@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_logo.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_input.dart';
@@ -60,8 +59,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(message),
-          backgroundColor: AppColors.darkError,
+          content: Text(message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
           behavior: SnackBarBehavior.floating,
         ),
       );

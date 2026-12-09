@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_logo.dart';
 
@@ -28,6 +29,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     required String subtitle,
     required List<String> features,
   }) {
+    final colors = Theme.of(context).colorScheme;
     final isSelected = _selectedRole == role;
 
     return GestureDetector(
@@ -38,13 +40,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: isSelected
-              ? Color.alphaBlend(checkColor.withValues(alpha: .10),
-                  Theme.of(context).colorScheme.surface)
-              : Theme.of(context).colorScheme.surface,
+              ? Color.alphaBlend(
+                  checkColor.withValues(alpha: .10), colors.surface)
+              : colors.surface,
           borderRadius: BorderRadius.circular(20),
           border: isSelected
               ? Border.all(color: checkColor, width: 2)
-              : Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+              : Border.all(color: colors.outlineVariant),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,7 +75,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         style: GoogleFonts.syne(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          color: Theme.of(context).colorScheme.onSurface,
+                          color: colors.onSurface,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -81,7 +83,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         subtitle,
                         style: GoogleFonts.dmSans(
                           fontSize: 14,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -99,9 +101,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.check_circle,
-                      color: AppColors.darkSuccess,
+                      color: colors.success,
                       size: 16,
                     ),
                     const SizedBox(width: 8),
@@ -110,7 +112,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       f,
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        color: colors.onSurfaceVariant,
                       ),
                     )),
                   ],
@@ -126,6 +128,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   // ── Progress dots ──────────────────────────────────────────────────────────
 
   Widget _progressDots() {
+    final colors = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -133,7 +136,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           width: 24,
           height: 8,
           decoration: BoxDecoration(
-            color: AppColors.darkPrimary,
+            color: colors.primary,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -142,7 +145,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           width: 8,
           height: 8,
           decoration: BoxDecoration(
-            color: AppColors.darkBorder,
+            color: colors.outlineVariant,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -151,7 +154,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           width: 8,
           height: 8,
           decoration: BoxDecoration(
-            color: AppColors.darkBorder,
+            color: colors.outlineVariant,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
@@ -163,6 +166,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final buttonLabel = switch (_selectedRole) {
       'user' => 'Continue as Driver →',
       'mechanic' => 'Continue as Mechanic →',
@@ -188,13 +192,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back,
-                        color: Colors.white,
+                        color: colors.onSurface,
                         size: 20,
                       ),
                     ),
@@ -210,7 +214,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 style: GoogleFonts.syne(
                   fontSize: 26,
                   fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: colors.onSurface,
                   height: 1.2,
                 ),
               ),
@@ -221,7 +225,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 'Choose your role to get started',
                 style: GoogleFonts.dmSans(
                   fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
 
@@ -231,9 +235,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               _roleCard(
                 role: 'user',
                 cardIcon: Icons.directions_car,
-                iconBg: const Color(0xFF2563EB).withOpacity(0.15),
-                iconColor: AppColors.darkPrimary,
-                checkColor: AppColors.darkPrimary,
+                iconBg: colors.primaryContainer,
+                iconColor: colors.primary,
+                checkColor: colors.primary,
                 title: 'Driver',
                 subtitle: 'I need roadside help',
                 features: const [
@@ -249,9 +253,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               _roleCard(
                 role: 'mechanic',
                 cardIcon: Icons.build,
-                iconBg: const Color(0xFFF97316).withOpacity(0.15),
-                iconColor: AppColors.darkAccent,
-                checkColor: AppColors.darkAccent,
+                iconBg: colors.secondaryContainer,
+                iconColor: AppColors.lightAccent,
+                checkColor: colors.secondary,
                 title: 'Mechanic',
                 subtitle: 'I provide repair services',
                 features: const [

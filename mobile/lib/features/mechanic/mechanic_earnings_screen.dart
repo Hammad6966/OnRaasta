@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/history_job_card.dart';
 import '../../models/history_models.dart';
@@ -102,7 +104,7 @@ class _MechanicEarningsScreenState extends State<MechanicEarningsScreen>
                     if (_history.loading) const LinearProgressIndicator(),
                     if (_history.error != null) ...[
                       Text(_history.error!,
-                          style: const TextStyle(color: AppColors.darkError)),
+                          style: TextStyle(color: colors.error)),
                       TextButton(onPressed: _reload, child: const Text('Retry'))
                     ],
                     Container(
@@ -110,7 +112,7 @@ class _MechanicEarningsScreenState extends State<MechanicEarningsScreen>
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
                             color: AppColors.deepBlue,
-                            border: Border.all(color: AppColors.darkBorder),
+                            border: Border.all(color: AppColors.deepBlue),
                             borderRadius: BorderRadius.circular(22)),
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,7 +139,7 @@ class _MechanicEarningsScreenState extends State<MechanicEarningsScreen>
                               value: pkr(
                                   onlyUnknown ? null : summary?['grossMinor']),
                               icon: Icons.receipt_long,
-                              iconColor: AppColors.darkSuccess)),
+                              iconColor: colors.success)),
                       const SizedBox(width: 12),
                       Expanded(
                           child: _SummaryCard(
@@ -146,7 +148,7 @@ class _MechanicEarningsScreenState extends State<MechanicEarningsScreen>
                                   ? null
                                   : summary?['commissionMinor']),
                               icon: Icons.percent,
-                              iconColor: AppColors.darkAccent))
+                              iconColor: colors.secondary))
                     ]),
                     if (summary != null)
                       Text(
@@ -225,7 +227,7 @@ class _SummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.secondaryContainer,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.darkBorder),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +236,7 @@ class _SummaryCard extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.1),
+              color: iconColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: iconColor, size: 18),
@@ -242,7 +244,7 @@ class _SummaryCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(label,
               style: GoogleFonts.dmSans(
-                  fontSize: 12, color: const Color(0xFF94A3B8))),
+                  fontSize: 12, color: colors.onSurfaceVariant)),
           const SizedBox(height: 2),
           Text(value,
               style: GoogleFonts.syne(

@@ -1,4 +1,5 @@
 import '../../models/bid_model.dart';
+import '../../core/theme/onraasta_map_style.dart';
 import '../../core/widgets/assignment_panel.dart';
 import '../../models/booking_arguments.dart';
 import '../../providers/assignment_controller.dart';
@@ -28,17 +29,6 @@ import '../../services/profile_service.dart';
 import '../shared/notifications_screen.dart';
 
 // ── Dark map style ─────────────────────────────────────────────────────────────
-
-const _darkMapStyle = '''[
-  {"elementType":"geometry","stylers":[{"color":"#050A14"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#94A3B8"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#050A14"}]},
-  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#0F2040"}]},
-  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1E3A5F"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0D1B2E"}]},
-  {"featureType":"poi","stylers":[{"visibility":"off"}]},
-  {"featureType":"transit","stylers":[{"visibility":"off"}]}
-]''';
 
 // ── Job request model ─────────────────────────────────────────────────────────
 
@@ -187,6 +177,7 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
     );
 
     return GoogleMap(
+      style: onRaastaMapStyle(context),
       initialCameraPosition: CameraPosition(target: center, zoom: 14),
       markers: _currentLocation == null ? {} : {marker},
       myLocationEnabled: false,
@@ -195,9 +186,6 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
       mapToolbarEnabled: false,
       compassEnabled: false,
       padding: const EdgeInsets.only(bottom: MapHero.attributionPadding),
-      style: Theme.of(context).brightness == Brightness.dark
-          ? _darkMapStyle
-          : null,
       onMapCreated: (controller) {
         _mapController = controller;
         if (_currentLocation case final location?) {

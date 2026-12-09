@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/theme/onraasta_theme.dart';
 import '../../providers/review_form_controller.dart';
 import '../../services/review_service.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../models/bid_model.dart';
 import '../../models/history_models.dart';
@@ -133,7 +133,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg, style: GoogleFonts.dmSans()),
-        backgroundColor: AppColors.darkSurface,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -149,6 +149,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     if (_review.submitted) {
       return Scaffold(
         appBar: AppBar(title: const Text('Review confirmation')),
@@ -182,7 +183,6 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
         .join();
 
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: Column(
           children: [
@@ -196,11 +196,11 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
                     const SizedBox(height: 16),
                     if (_review.loading) const LinearProgressIndicator(),
                     if (_review.alreadyReviewed)
-                      const Text('Review submitted',
-                          style: TextStyle(color: AppColors.darkSuccess)),
+                      Text('Review submitted',
+                          style: TextStyle(color: colors.success)),
                     if (_review.error != null)
                       Text(_review.error!,
-                          style: const TextStyle(color: AppColors.darkError)),
+                          style: TextStyle(color: colors.error)),
                     if (!_review.verified && !_review.loading)
                       TextButton(
                           onPressed: _review.reload,
@@ -248,7 +248,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
                       textAlign: TextAlign.center,
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
-                        color: const Color(0xFF94A3B8),
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -278,7 +278,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
                         '${_commentController.text.length}/300',
                         style: GoogleFonts.dmSans(
                           fontSize: 11,
-                          color: const Color(0xFF94A3B8),
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -297,9 +297,9 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
                         textAlign: TextAlign.center,
                         style: GoogleFonts.dmSans(
                           fontSize: 13,
-                          color: const Color(0xFF94A3B8),
+                          color: colors.onSurfaceVariant,
                           decoration: TextDecoration.underline,
-                          decorationColor: const Color(0xFF94A3B8),
+                          decorationColor: colors.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -315,6 +315,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
   }
 
   Widget _buildTopBar(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -325,13 +326,13 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: AppColors.darkSurface,
+                color: colors.surfaceContainer,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.darkBorder),
+                border: Border.all(color: colors.outlineVariant),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back,
-                color: Colors.white,
+                color: colors.onSurface,
                 size: 20,
               ),
             ),
@@ -342,7 +343,7 @@ class _RateReviewScreenState extends ConsumerState<RateReviewScreen>
             style: GoogleFonts.syne(
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: colors.onSurface,
             ),
           ),
         ],
@@ -361,25 +362,26 @@ class _MechanicCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       margin: const EdgeInsets.only(bottom: 24),
       decoration: BoxDecoration(
-        color: AppColors.darkSurface,
+        color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.darkBorder),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         children: [
           CircleAvatar(
             radius: 36,
-            backgroundColor: AppColors.darkPrimary,
+            backgroundColor: colors.primaryContainer,
             child: Text(
               initials,
               style: GoogleFonts.syne(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: colors.onSurface,
               ),
             ),
           ),
@@ -389,7 +391,7 @@ class _MechanicCard extends StatelessWidget {
             style: GoogleFonts.syne(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: colors.onSurface,
             ),
           ),
           const SizedBox(height: 4),
@@ -397,7 +399,7 @@ class _MechanicCard extends StatelessWidget {
             'How was your experience?',
             style: GoogleFonts.dmSans(
               fontSize: 14,
-              color: const Color(0xFF94A3B8),
+              color: colors.onSurfaceVariant,
             ),
           ),
         ],
@@ -433,7 +435,9 @@ class _StarRow extends StatelessWidget {
           onTap: () => onTap(i),
           child: Icon(
             filled ? Icons.star_rounded : Icons.star_border_rounded,
-            color: filled ? AppColors.darkAccent : const Color(0xFF1E3A5F),
+            color: filled
+                ? Theme.of(context).colorScheme.secondary
+                : Theme.of(context).colorScheme.outlineVariant,
             size: 48,
           ),
         );
@@ -468,6 +472,7 @@ class _TagWrap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -478,18 +483,18 @@ class _TagWrap extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: selected ? const Color(0x262563EB) : AppColors.darkSurface,
+              color:
+                  selected ? colors.primaryContainer : colors.surfaceContainer,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: selected ? AppColors.darkPrimary : AppColors.darkBorder,
+                color: selected ? colors.primary : colors.outlineVariant,
               ),
             ),
             child: Text(
               tag,
               style: GoogleFonts.dmSans(
                 fontSize: 13,
-                color:
-                    selected ? AppColors.darkPrimary : const Color(0xFF94A3B8),
+                color: selected ? colors.primary : colors.onSurfaceVariant,
               ),
             ),
           ),
@@ -508,22 +513,23 @@ class _CommentField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.darkSurface,
+        color: colors.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.darkBorder),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: TextField(
         controller: controller,
         maxLines: 4,
         maxLength: 300,
-        style: GoogleFonts.dmSans(fontSize: 14, color: Colors.white),
+        style: GoogleFonts.dmSans(fontSize: 14, color: colors.onSurface),
         decoration: InputDecoration(
           hintText: 'Share your experience...',
           hintStyle: GoogleFonts.dmSans(
             fontSize: 14,
-            color: const Color(0xFF94A3B8),
+            color: colors.onSurfaceVariant,
           ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.all(12),
@@ -547,7 +553,7 @@ class _SectionLabel extends StatelessWidget {
       text,
       style: GoogleFonts.dmSans(
         fontSize: 11,
-        color: const Color(0xFF94A3B8),
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
         letterSpacing: 0.8,
       ),
     );

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/widgets/mechanic_reviews_panel.dart';
 
 class MechanicRatingsScreen extends StatelessWidget {
@@ -10,8 +9,8 @@ class MechanicRatingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         child: Column(
           children: [
@@ -26,11 +25,11 @@ class MechanicRatingsScreen extends StatelessWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
+                        color: colors.surfaceContainer,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.darkBorder),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
-                      child: const Icon(Icons.arrow_back, color: Colors.white),
+                      child: Icon(Icons.arrow_back, color: colors.onSurface),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -38,7 +37,7 @@ class MechanicRatingsScreen extends StatelessWidget {
                       style: GoogleFonts.syne(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white)),
+                          color: colors.onSurface)),
                 ],
               ),
             ),

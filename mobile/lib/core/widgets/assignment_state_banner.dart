@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
 import '../../providers/assignment_controller.dart';
 
 class AssignmentStateBanner extends StatelessWidget {
@@ -12,12 +11,13 @@ class AssignmentStateBanner extends StatelessWidget {
         : controller.error ?? controller.roomError;
     if (message == null) return const SizedBox.shrink();
     return Container(
-      color: AppColors.darkSurface,
+      color: Theme.of(context).colorScheme.surfaceContainer,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: Row(children: [
         Expanded(
             child: Text(message,
-                style: const TextStyle(color: AppColors.darkTextSecondary))),
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant))),
         if (controller.loading)
           const SizedBox(
               width: 18,

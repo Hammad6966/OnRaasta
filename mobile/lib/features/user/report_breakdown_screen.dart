@@ -11,7 +11,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/profile_service.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/onraasta_map_style.dart';
 import '../../core/widgets/breakdown_voice_input.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_card.dart';
@@ -619,7 +619,6 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please describe the issue'),
-          backgroundColor: AppColors.darkError,
           behavior: SnackBarBehavior.floating,
           margin: EdgeInsets.fromLTRB(16, 8, 16, 82),
         ),
@@ -791,8 +790,8 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   void _showSubmissionError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.darkError,
+        content: Text(message,
+            style: TextStyle(color: Theme.of(context).colorScheme.error)),
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 82),
       ),
@@ -828,6 +827,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
             child: SizedBox(
               height: 224,
               child: GoogleMap(
+                style: onRaastaMapStyle(context),
                 initialCameraPosition:
                     CameraPosition(target: mapCenter, zoom: 15),
                 myLocationEnabled: _userPosition != null,
@@ -1414,25 +1414,26 @@ class _EmptyPhotoSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.darkSurface,
-          border:
-              Border.all(color: AppColors.darkBorder, style: BorderStyle.solid),
+          color: colors.surfaceContainer,
+          border: Border.all(
+              color: colors.outlineVariant, style: BorderStyle.solid),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.add_photo_alternate_outlined,
-                color: AppColors.darkTextSecondary, size: 24),
-            SizedBox(height: 4),
+                color: colors.onSurfaceVariant, size: 24),
+            const SizedBox(height: 4),
             Text(
               'Add',
               style: TextStyle(
-                color: AppColors.darkTextSecondary,
+                color: colors.onSurfaceVariant,
                 fontFamily: 'DM Sans',
                 fontSize: 11,
               ),

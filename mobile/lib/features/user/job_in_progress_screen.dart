@@ -1,27 +1,19 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/onraasta_map_style.dart';
 import '../../core/widgets/screen_section.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:onraasta/core/widgets/onraasta_button.dart';
 import 'package:onraasta/core/widgets/status_badge.dart';
 import 'package:onraasta/services/socket_service.dart';
+
+import '../../core/theme/onraasta_theme.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
 import '../../providers/assignment_controller.dart';
 import '../../services/assignment_service.dart';
 import '../../core/widgets/assignment_state_banner.dart';
 import '../shared/job_contact_actions.dart';
-
-const _darkMapStyle = '''[
-  {"elementType":"geometry","stylers":[{"color":"#050A14"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#94A3B8"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#050A14"}]},
-  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#0F2040"}]},
-  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#1E3A5F"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#0D1B2E"}]},
-  {"featureType":"poi","stylers":[{"visibility":"off"}]},
-  {"featureType":"transit","stylers":[{"visibility":"off"}]}
-]''';
 
 class JobInProgressScreen extends StatefulWidget {
   final AcceptedBooking booking;
@@ -138,15 +130,16 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
   }
 
   Color _color() {
+    final colors = Theme.of(context).colorScheme;
     switch (_step) {
       case 1:
-        return const Color(0xFF22C55E);
+        return colors.success;
       case 2:
-        return const Color(0xFFF97316);
+        return colors.secondary;
       case 3:
-        return const Color(0xFF22C55E);
+        return colors.success;
       default:
-        return const Color(0xFF2563EB);
+        return colors.primary;
     }
   }
 
@@ -160,16 +153,15 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final center = _userPosition ?? _fallback;
 
     if (_assignment.accessDenied) {
       return Scaffold(
-          backgroundColor: const Color(0xFF050A14),
           body:
               SafeArea(child: AssignmentStateBanner(controller: _assignment)));
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF050A14),
       body: SafeArea(
         child: Column(children: [
           // ── Top bar ────────────────────────────────────────────────────────────
@@ -182,11 +174,11 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0F2040),
+                    color: colors.surfaceContainer,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF1E3A5F)),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
-                  child: const Icon(Icons.arrow_back, color: Colors.white),
+                  child: Icon(Icons.arrow_back, color: colors.onSurface),
                 ),
               ),
               const SizedBox(width: 12),
@@ -207,15 +199,15 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   .clamp(140.0, 240.0)
                   .toDouble(),
               map: GoogleMap(
+                style: onRaastaMapStyle(context),
                 initialCameraPosition: CameraPosition(target: center, zoom: 14),
                 markers: _markers,
                 myLocationEnabled: false,
                 zoomControlsEnabled: false,
                 mapToolbarEnabled: false,
                 compassEnabled: false,
-                onMapCreated: (c) async {
+                onMapCreated: (c) {
                   _mapController = c;
-                  await c.setMapStyle(_darkMapStyle);
                   if (_userPosition != null) {
                     c.animateCamera(
                         CameraUpdate.newLatLngZoom(_userPosition!, 14));
@@ -244,7 +236,7 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   padding: const EdgeInsets.all(16),
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: _color().withOpacity(0.15),
+                    color: _color().withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: _color()),
                   ),
@@ -257,16 +249,16 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(_title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'Syne',
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
-                                    color: Colors.white)),
+                                    color: colors.onSurface)),
                             Text(_subtitle,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'DM Sans',
                                     fontSize: 13,
-                                    color: Color(0xFF94A3B8))),
+                                    color: colors.onSurfaceVariant)),
                           ]),
                     ),
                   ]),
@@ -277,9 +269,9 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   padding: const EdgeInsets.all(20),
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0F2040),
+                    color: colors.surfaceContainer,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF1E3A5F)),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: Row(
                     children: List.generate(_labels.length * 2 - 1, (i) {
@@ -288,8 +280,8 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                             child: Container(
                           height: 2,
                           color: i ~/ 2 < _step
-                              ? const Color(0xFF22C55E)
-                              : const Color(0xFF1E3A5F),
+                              ? colors.success
+                              : colors.outlineVariant,
                         ));
                       }
                       final idx = i ~/ 2;
@@ -300,16 +292,18 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: idx < _step
-                                ? const Color(0xFF22C55E)
+                                ? colors.success.withValues(alpha: .15)
                                 : idx == _step
-                                    ? const Color(0xFF2563EB)
-                                    : const Color(0xFF1E3A5F),
+                                    ? colors.primary
+                                    : colors.outlineVariant,
                           ),
                           child: Icon(
                             idx < _step ? Icons.check : _icons[idx],
-                            color: idx <= _step
-                                ? Colors.white
-                                : const Color(0xFF94A3B8),
+                            color: idx < _step
+                                ? colors.success
+                                : idx == _step
+                                    ? colors.onPrimary
+                                    : colors.onSurfaceVariant,
                             size: 18,
                           ),
                         ),
@@ -319,10 +313,10 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                               fontFamily: 'DM Sans',
                               fontSize: 10,
                               color: idx < _step
-                                  ? const Color(0xFF22C55E)
+                                  ? colors.success
                                   : idx == _step
-                                      ? const Color(0xFF2563EB)
-                                      : const Color(0xFF94A3B8),
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant,
                             )),
                       ]);
                     }),
@@ -334,20 +328,20 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   padding: const EdgeInsets.all(16),
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0F2040),
+                    color: colors.surfaceContainer,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF1E3A5F)),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: Row(children: [
                     CircleAvatar(
                       radius: 24,
-                      backgroundColor: const Color(0xFF2563EB),
+                      backgroundColor: colors.primaryContainer,
                       child: Text(
                         _booking.bid.mechanicName.substring(0, 1),
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontFamily: 'Syne',
                             fontWeight: FontWeight.w600,
-                            color: Colors.white),
+                            color: colors.onSurface),
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -355,19 +349,18 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(_booking.bid.mechanicName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontFamily: 'Syne',
                                   fontSize: 16,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white)),
+                                  color: colors.onSurface)),
                           Row(children: [
-                            const Icon(Icons.star,
-                                color: Color(0xFFF97316), size: 14),
+                            Icon(Icons.star, color: colors.secondary, size: 14),
                             Text(' ${_booking.bid.ratingLabel}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontFamily: 'DM Sans',
                                     fontSize: 13,
-                                    color: Color(0xFF94A3B8))),
+                                    color: colors.onSurfaceVariant)),
                           ]),
                         ]),
                   ]),
@@ -409,60 +402,60 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   padding: const EdgeInsets.all(16),
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0F2040),
+                    color: colors.surfaceContainer,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF1E3A5F)),
+                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: Column(children: [
-                    const Text('Bid Details',
+                    Text('Bid Details',
                         style: TextStyle(
                             fontFamily: 'Syne',
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white)),
+                            color: colors.onSurface)),
                     const SizedBox(height: 12),
                     Row(children: [
-                      const Text('Labour',
+                      Text('Labour',
                           style: TextStyle(
                               fontFamily: 'DM Sans',
                               fontSize: 13,
-                              color: Color(0xFF94A3B8))),
+                              color: colors.onSurfaceVariant)),
                       const Spacer(),
                       Text(money(_booking.bid.labourCost),
-                          style: const TextStyle(
-                              fontFamily: 'DM Sans',
-                              fontSize: 13,
-                              color: Colors.white))
-                    ]),
-                    const Divider(color: Color(0xFF1E3A5F), height: 20),
-                    Row(children: [
-                      const Text('Parts',
                           style: TextStyle(
                               fontFamily: 'DM Sans',
                               fontSize: 13,
-                              color: Color(0xFF94A3B8))),
-                      const Spacer(),
-                      Text(money(_booking.bid.partsCost),
-                          style: const TextStyle(
+                              color: colors.onSurface))
+                    ]),
+                    Divider(color: colors.outlineVariant, height: 20),
+                    Row(children: [
+                      Text('Parts',
+                          style: TextStyle(
                               fontFamily: 'DM Sans',
                               fontSize: 13,
-                              color: Colors.white))
+                              color: colors.onSurfaceVariant)),
+                      const Spacer(),
+                      Text(money(_booking.bid.partsCost),
+                          style: TextStyle(
+                              fontFamily: 'DM Sans',
+                              fontSize: 13,
+                              color: colors.onSurface))
                     ]),
-                    const Divider(color: Color(0xFF1E3A5F), height: 20),
+                    Divider(color: colors.outlineVariant, height: 20),
                     Row(children: [
-                      const Text('Total',
+                      Text('Total',
                           style: TextStyle(
                               fontFamily: 'Syne',
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: Colors.white)),
+                              color: colors.onSurface)),
                       const Spacer(),
                       Text(_booking.bid.priceLabel,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontFamily: 'Syne',
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFF97316)))
+                              color: colors.secondary))
                     ]),
                   ]),
                 ),
@@ -473,9 +466,9 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
           // ── Bottom button ──────────────────────────────────────────────────────
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              color: Color(0xFF0F2040),
-              border: Border(top: BorderSide(color: Color(0xFF1E3A5F))),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainer,
+              border: Border(top: BorderSide(color: colors.outlineVariant)),
             ),
             child: SafeArea(
               top: false,
