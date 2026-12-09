@@ -1,8 +1,11 @@
 *
 !requirements.txt
+!requirements-runtime.txt
 !main.py
 !diagnosis_model.py
 !image_diagnosis.py
+!internal_access.py
+!model_artifacts.py
 !routers/
 !routers/*.py
 !data/

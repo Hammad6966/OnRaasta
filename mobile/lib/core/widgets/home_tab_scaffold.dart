@@ -37,17 +37,27 @@ class _HomeTabScaffoldState extends State<HomeTabScaffold> {
         child: Scaffold(
           backgroundColor: widget.backgroundColor,
           body: IndexedStack(index: _history.last, children: widget.pages),
-          bottomNavigationBar: BottomNavigationBar(
-            currentIndex: _history.last,
-            onTap: (index) {
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _history.last,
+            onDestinationSelected: (index) {
               if (index != _history.last) {
                 setState(() => _history.add(index));
               }
             },
             backgroundColor: widget.navigationColor,
-            selectedItemColor: widget.selectedColor,
-            unselectedItemColor: widget.unselectedColor,
-            items: widget.items,
+            indicatorColor: widget.selectedColor.withValues(alpha: .18),
+            destinations: [
+              for (final item in widget.items)
+                NavigationDestination(
+                  icon: IconTheme.merge(
+                      data: IconThemeData(color: widget.unselectedColor),
+                      child: item.icon),
+                  selectedIcon: IconTheme.merge(
+                      data: IconThemeData(color: widget.selectedColor),
+                      child: item.activeIcon),
+                  label: item.label ?? '',
+                ),
+            ],
           ),
         ),
       );

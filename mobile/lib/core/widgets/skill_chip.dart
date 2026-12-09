@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
 class SkillChip extends StatelessWidget {
@@ -10,12 +9,16 @@ class SkillChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isVerified ? AppColors.darkSuccess : AppColors.darkWarning;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final color = isVerified
+        ? (dark ? AppColors.darkSuccess : AppColors.lightSuccess)
+        : (dark ? AppColors.darkWarning : AppColors.lightWarning);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color),
       ),
       child: Row(
@@ -27,12 +30,10 @@ class SkillChip extends StatelessWidget {
             color: color,
           ),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: GoogleFonts.dmSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: color,
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(color: color),
             ),
           ),
         ],

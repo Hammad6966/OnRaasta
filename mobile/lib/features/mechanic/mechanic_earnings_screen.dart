@@ -113,14 +113,9 @@ class _MechanicEarningsScreenState extends State<MechanicEarningsScreen>
                             width: double.infinity,
                             padding: const EdgeInsets.all(24),
                             decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF1A3A6B),
-                                      Color(0xFF2563EB)
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight),
-                                borderRadius: BorderRadius.circular(20)),
+                                color: const Color(0xFF122B54),
+                                border: Border.all(color: AppColors.darkBorder),
+                                borderRadius: BorderRadius.circular(14)),
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

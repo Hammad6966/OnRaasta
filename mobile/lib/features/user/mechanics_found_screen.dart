@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/skill_chip.dart';
 import '../../services/auth_service.dart';
@@ -206,94 +207,32 @@ class _MechanicsFoundScreenState extends State<MechanicsFoundScreen>
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => context.pop(),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
-                        border: Border.all(color: AppColors.darkBorder),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(Icons.arrow_back,
-                          color: Colors.white, size: 20),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Mechanics Found',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontFamily: 'Syne',
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        '${_bids.length} bid${_bids.length == 1 ? '' : 's'} received',
-                        style: const TextStyle(
-                          color: AppColors.darkTextSecondary,
-                          fontFamily: 'DM Sans',
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  IconButton(
+              padding: const EdgeInsets.fromLTRB(8, 8, 12, 12),
+              child: Row(children: [
+                BackButton(onPressed: () => context.pop()),
+                Expanded(
+                    child: SectionHeading(
+                  'Mechanic offers',
+                  description:
+                      '${_bids.length} bid${_bids.length == 1 ? '' : 's'} received',
+                  action: IconButton(
                       tooltip: 'Refresh bids',
                       onPressed: _refreshAll,
-                      icon: const Icon(Icons.refresh, color: Colors.white)),
-                ],
-              ),
+                      icon: const Icon(Icons.refresh_rounded)),
+                )),
+              ]),
             ),
           ),
-
-          // ── Sort tabs ────────────────────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Wrap(
-              children: List.generate(_tabLabels.length, (i) {
-                final active = _selectedTab == i;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8, bottom: 4),
-                  child: GestureDetector(
-                    onTap: () => setState(() => _selectedTab = i),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: active
-                            ? AppColors.darkPrimary
-                            : AppColors.darkSurface,
-                        border: active
-                            ? null
-                            : Border.all(color: AppColors.darkBorder),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        _tabLabels[i],
-                        style: TextStyle(
-                          color: active
-                              ? Colors.white
-                              : AppColors.darkTextSecondary,
-                          fontFamily: 'DM Sans',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
+            child: Wrap(spacing: 8, runSpacing: 4, children: [
+              for (var index = 0; index < _tabLabels.length; index++)
+                ChoiceChip(
+                  label: Text(_tabLabels[index]),
+                  selected: _selectedTab == index,
+                  onSelected: (_) => setState(() => _selectedTab = index),
+                ),
+            ]),
           ),
           if (textValue(widget.job['faultClass'] ??
                   objectMap(widget.job['aiDiagnosis'])['fault_class'])
@@ -409,6 +348,7 @@ class _BidCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final typography = Theme.of(context).textTheme;
     final visibleSkills =
         (recommendation?.skills ?? bid.skills).take(2).toList();
 
@@ -457,19 +397,14 @@ class _BidCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
                       children: [
                         const Icon(Icons.star_rounded,
                             color: AppColors.darkAccent, size: 14),
-                        const SizedBox(width: 3),
-                        Text(
-                          recommendation?.ratingLabel ?? bid.ratingLabel,
-                          style: const TextStyle(
-                            color: AppColors.darkTextSecondary,
-                            fontFamily: 'DM Sans',
-                            fontSize: 13,
-                          ),
-                        ),
+                        Text(recommendation?.ratingLabel ?? bid.ratingLabel,
+                            style: typography.bodySmall),
                       ],
                     ),
                     if (visibleSkills.isNotEmpty) ...[
@@ -486,52 +421,24 @@ class _BidCard extends StatelessWidget {
                 ),
               ),
 
-              // Price + NEW badge
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (bid.isNew)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.darkAccent.withOpacity(0.15),
-                        border: Border.all(color: AppColors.darkAccent),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Text(
-                        'NEW',
-                        style: TextStyle(
-                          color: AppColors.darkAccent,
-                          fontFamily: 'DM Sans',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 4),
-                  Text(
-                    bid.priceLabel,
-                    style: const TextStyle(
-                      color: AppColors.darkAccent,
-                      fontFamily: 'Syne',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    bid.etaLabel,
-                    style: const TextStyle(
-                      color: AppColors.darkTextSecondary,
-                      fontFamily: 'DM Sans',
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
+              if (bid.isNew)
+                const Icon(Icons.fiber_new_rounded,
+                    color: AppColors.darkAccent, semanticLabel: 'New offer'),
             ],
           ),
-
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(bid.priceLabel, style: typography.titleLarge),
+                Text(bid.etaLabel, style: typography.bodySmall),
+              ],
+            ),
+          ),
           if (bid.estimatedBookingAt case final estimate?)
             Text('Estimated booking time: ${localBookingTime(estimate)}',
                 style: const TextStyle(

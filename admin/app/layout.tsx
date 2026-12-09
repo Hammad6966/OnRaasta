@@ -12,6 +12,9 @@ import {
   ClipboardList,
   Siren,
   Scale,
+  PanelLeft,
+  LogOut,
+  Route,
 } from 'lucide-react';
 import './globals.css';
 
@@ -29,22 +32,29 @@ const NO_SIDEBAR = ['/login'];
 
 function Sidebar() {
   const pathname = usePathname();
+  const [expanded, setExpanded] = useState(false);
 
   return (
     <aside
-      className="flex flex-col bg-[#0F2040] border-b lg:border-b-0 lg:border-r border-[#1E3A5F] lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 lg:z-50"
+      className="flex flex-col border-b border-brand-border bg-brand-surface lg:fixed lg:inset-y-0 lg:left-0 lg:z-50 lg:w-60 lg:border-b-0 lg:border-r"
     >
       {/* Logo */}
-      <div className="px-6 py-6 border-b border-[#1E3A5F]">
-        <span className="text-2xl font-bold" style={{ fontFamily: 'Syne, sans-serif' }}>
-          <span className="text-white">On</span>
-          <span className="text-[#F97316]">Raasta</span>
-        </span>
-        <p className="text-[#94A3B8] text-xs mt-1">Admin Dashboard</p>
+      <div className="flex items-center justify-between gap-3 border-brand-border px-4 py-4 lg:border-b lg:px-5 lg:py-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-primary/15 text-blue-300"><Route size={20} aria-hidden="true" /></span>
+          <div>
+            <span className="font-syne text-xl font-bold tracking-tight">On<span className="text-brand-accent">Raasta</span></span>
+            <p className="text-xs text-brand-textSecondary">Administration</p>
+          </div>
+        </div>
+        <button type="button" className="admin-action lg:hidden" aria-controls="admin-navigation"
+          aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+          <PanelLeft size={18} aria-hidden="true" /> Menu
+        </button>
       </div>
 
       {/* Nav */}
-      <nav aria-label="Admin pages" className="flex flex-wrap gap-1 px-4 py-3 lg:block lg:flex-1 lg:py-6 lg:space-y-1 lg:overflow-y-auto">
+      <nav id="admin-navigation" aria-label="Admin pages" className={`${expanded ? 'grid' : 'hidden'} grid-cols-2 gap-1 px-4 pb-4 sm:grid-cols-3 lg:block lg:flex-1 lg:space-y-1 lg:overflow-y-auto lg:py-5`}>
         {NAV.map(({ label, href, icon: Icon }) => {
           const active =
             href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -52,14 +62,15 @@ function Sidebar() {
             <Link
               key={href}
               href={href}
+              onClick={() => setExpanded(false)}
               aria-current={active ? 'page' : undefined}
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
                 active
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-[#94A3B8] hover:text-white hover:bg-[#0D1B2E]'
+                  ? 'border-brand-primary/30 bg-brand-primary/15 text-blue-200'
+                  : 'border-transparent text-brand-textSecondary hover:bg-brand-surfaceVariant hover:text-white'
               }`}
             >
-              <Icon size={18} />
+              <Icon size={18} className="shrink-0" aria-hidden="true" />
               {label}
             </Link>
           );
@@ -67,9 +78,10 @@ function Sidebar() {
       </nav>
 
       {/* Footer */}
-      <div className="px-6 py-4 border-t border-[#1E3A5F]">
-        <button className="text-sm mb-3" onClick={() => { clearAdminSession(); window.location.replace('/login'); }}>Sign out</button>
-        <p className="text-[#94A3B8] text-xs">© 2025 OnRaasta</p>
+      <div className={`${expanded ? 'block' : 'hidden'} border-t border-brand-border px-4 py-4 lg:block`}>
+        <button className="admin-action w-full justify-start" onClick={() => { clearAdminSession(); window.location.replace('/login'); }}>
+          <LogOut size={17} aria-hidden="true" /> Sign out
+        </button>
       </div>
     </aside>
   );
@@ -99,12 +111,13 @@ function Shell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  if (!ready) return <p className="p-8">Checking administrative session...</p>;
+  if (!ready) return <p role="status" className="p-8 text-brand-textSecondary">Checking administrative session…</p>;
   return (
     <>
+      <a href="#admin-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-brand-surface focus:p-3">Skip to content</a>
       <Sidebar />
-      <main className="min-h-screen bg-[#050A14] p-4 sm:p-8 lg:ml-60">
-        {children}
+      <main id="admin-content" className="min-w-0 bg-brand-bg px-4 py-5 sm:px-7 sm:py-7 lg:ml-60">
+        <div className="mx-auto max-w-[96rem]">{children}</div>
       </main>
     </>
   );

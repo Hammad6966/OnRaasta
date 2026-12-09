@@ -1,10 +1,10 @@
-"""Local evaluation of the verified ColCar ONNX exports on the CPU."""
+"""Loopback-only vehicle image inference with verified ONNX graphs."""
 
 import ast
 import hashlib
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -16,6 +16,7 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 LOGGER = logging.getLogger(__name__)
 SOURCE = "colcar-onnx"
+PILOT_SOURCE = "flat-tyre-pilot-onnx"
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,11 @@ class ModelSpec:
     task: str
     labels: tuple[str, ...]
     rows: int
+    size: int = SIZE
+
+    @property
+    def candidates(self):
+        return sum((self.size // stride) ** 2 for stride in (8, 16, 32))
 
 
 MODELS = {
@@ -39,13 +45,14 @@ MODELS = {
         "segment", ("crack", "dent", "glass_shatter", "lamp_broken", "scratch", "tire_flat"), 42,
     ),
 }
+PILOT = ModelSpec("onraasta-flat-tyre.onnx", "", "detect", ("flat_tire", "vehicle_context"), 6, 416)
 
 
 class InvalidPhoto(ValueError):
     pass
 
 
-def prepare_photo(payload):
+def prepare_photo(payload, size=SIZE):
     import numpy as np
     from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -63,10 +70,10 @@ def prepare_photo(payload):
         raise InvalidPhoto("Use a valid JPEG, PNG or WebP photo") from error
     # Letterbox and inverse geometry adapted from the Prompt 9 detector utility.
     width, height = photo.size
-    gain = min(SIZE / width, SIZE / height)
+    gain = min(size / width, size / height)
     resized = max(1, round(width * gain)), max(1, round(height * gain))
-    left, top = (SIZE - resized[0]) // 2, (SIZE - resized[1]) // 2
-    canvas = Image.new("RGB", (SIZE, SIZE), (114, 114, 114))
+    left, top = (size - resized[0]) // 2, (size - resized[1]) // 2
+    canvas = Image.new("RGB", (size, size), (114, 114, 114))
     canvas.paste(photo.resize(resized, Image.Resampling.BILINEAR), (left, top))
     tensor = np.ascontiguousarray(np.asarray(canvas).transpose(2, 0, 1)[None], dtype=np.float32)
     return tensor / np.float32(255), (width, height, gain, left, top)
@@ -85,8 +92,8 @@ def iou(box, others):
 def decode(output, spec, geometry, confidence):
     import numpy as np
 
-    if output.shape != (1, spec.rows, 8400):
-        raise ValueError("Unexpected ColCar output shape")
+    if output.shape != (1, spec.rows, spec.candidates):
+        raise ValueError("Unexpected YOLO output shape")
     values = output[0, :4 + len(spec.labels)].T
     scores = values[:, 4:]
     if not np.isfinite(values).all() or np.any((scores < 0) | (scores > 1)):
@@ -116,15 +123,18 @@ class Detector:
 
         with path.open("rb") as model:
             if hashlib.file_digest(model, "sha256").hexdigest() != spec.sha256:
-                raise ValueError("Model does not match the verified ColCar artifact")
+                raise ValueError("Model does not match the pinned image artifact")
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        if spec.labels == PILOT.labels:
+            options.enable_cpu_mem_arena = False
+            options.enable_mem_pattern = False
         self.session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
         nodes = self.session.get_inputs() + self.session.get_outputs()
-        expected = [("images", [1, 3, SIZE, SIZE]), ("output0", [1, spec.rows, 8400])]
+        expected = [("images", [1, 3, spec.size, spec.size]), ("output0", [1, spec.rows, spec.candidates])]
         if spec.task == "segment":
             expected.append(("output1", [1, 32, 160, 160]))
         metadata = self.session.get_modelmeta().custom_metadata_map
@@ -133,7 +143,7 @@ class Detector:
                 metadata.get("task") != spec.task or
                 ast.literal_eval(metadata.get("names", "{}")) != dict(enumerate(spec.labels)) or
                 ast.literal_eval(metadata.get("args", "{}")).get("nms") is not False):
-            raise ValueError("Unexpected ColCar model metadata or tensor signature")
+            raise ValueError("Unexpected image model metadata or tensor signature")
         self.spec = spec
 
     def detect(self, tensor, geometry, confidence):
@@ -146,15 +156,27 @@ class ImageDiagnosis:
         self.detectors = {}
         self.slots = slots if slots is not None else anyio.Semaphore(1)
         self.uploads = anyio.Semaphore(1)
+        self.context_confidence = 0.50
 
     async def load(self):
+        if os.getenv("ONRAASTA_TEXT_ONLY") == "1":
+            return
         enabled = tuple(dict.fromkeys(name.strip() for name in
                                       os.getenv("ONRAASTA_IMAGE_MODELS", "").split(",") if name.strip()))
         if not enabled:
             return
         try:
             threads = int(os.getenv("ONRAASTA_IMAGE_THREADS", "1"))
-            if not 1 <= threads <= 8 or any(name not in MODELS for name in enabled):
+            models = MODELS
+            if enabled == ("pilot",):
+                checksum = os.getenv("ONRAASTA_IMAGE_PILOT_SHA256", "").strip().lower()
+                if len(checksum) != 64 or any(char not in "0123456789abcdef" for char in checksum):
+                    raise ValueError("A pinned pilot SHA-256 is required")
+                self.context_confidence = float(os.getenv("ONRAASTA_IMAGE_CONTEXT_CONFIDENCE", "0.50"))
+                if not 0.25 <= self.context_confidence <= 1:
+                    raise ValueError("Image context confidence must be between 0.25 and 1")
+                models = {"pilot": replace(PILOT, sha256=checksum)}
+            if not 1 <= threads <= 8 or any(name not in models for name in enabled):
                 raise ValueError("Invalid image model names or thread count")
             default_directory = Path(__file__).resolve().parent / "model-artifacts" / "colcar"
             directory = Path(os.getenv("ONRAASTA_IMAGE_MODEL_DIR", str(default_directory)))
@@ -166,13 +188,15 @@ class ImageDiagnosis:
                 confidence = float(os.getenv(f"ONRAASTA_IMAGE_{name.upper()}_CONFIDENCE", "0.50"))
                 if not 0.25 <= confidence <= 1:
                     raise ValueError("Image confidence must be between 0.25 and 1")
-                spec = MODELS[name]
+                spec = models[name]
                 model_path = Path(os.getenv(f"ONRAASTA_IMAGE_{name.upper()}_PATH", str(directory / spec.file)))
                 self.detectors[name] = (await run_in_threadpool(Detector, model_path, spec, threads), confidence)
             except Exception as error:
                 LOGGER.error("Image detector %s unavailable (%s)", name, type(error).__name__)
 
     def predict(self, images):
+        if "pilot" in self.detectors:
+            return self.predict_pilot(images)
         detections = []
         for index, payload in enumerate(images):
             tensor, geometry = prepare_photo(payload)
@@ -182,3 +206,21 @@ class ImageDiagnosis:
         flat = any(row["model"] == "car" and row["class"] == "tire_flat" for row in detections)
         return {"source": SOURCE, "detections": detections,
                 "combined_fault_class": "flat_tire" if flat else "unknown"}
+
+    def predict_pilot(self, images):
+        detector, flat_confidence = self.detectors["pilot"]
+        detections, outcomes = [], []
+        for index, payload in enumerate(images):
+            tensor, geometry = prepare_photo(payload, PILOT.size)
+            rows = detector.detect(tensor, geometry, min(flat_confidence, self.context_confidence))
+            status = "uncertain"
+            for row in rows:
+                if row["class"] == "flat_tire" and row["confidence"] >= flat_confidence:
+                    detections.append({**row, "image_index": index, "model": "pilot"})
+                    status = "flat_detected"
+                elif (row["class"] == "vehicle_context" and row["confidence"] >= self.context_confidence
+                      and status == "uncertain"):
+                    status = "no_supported_fault"
+            outcomes.append(status)
+        return {"source": PILOT_SOURCE, "detections": detections, "photo_outcomes": outcomes,
+                "combined_fault_class": "flat_tire" if detections else "unknown"}

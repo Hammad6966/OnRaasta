@@ -391,7 +391,8 @@ void main() {
     expect((service.saved['emergencyContacts'] as List).single['name'],
         'Family Contact');
     expect(find.text('Family Contact'), findsOneWidget);
-    expect(find.textContaining('alerts are not enabled'), findsOneWidget);
+    expect(find.textContaining('Use Safety to call, text or share a message'),
+        findsOneWidget);
   });
   test('malformed profile identity is rejected by the shared API service',
       () async {

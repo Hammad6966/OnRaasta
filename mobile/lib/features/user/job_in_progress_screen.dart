@@ -189,13 +189,10 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                 ),
               ),
               const SizedBox(width: 12),
-              const Text('Job In Progress',
-                  style: TextStyle(
-                      fontFamily: 'Syne',
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white)),
-              const Spacer(),
+              Expanded(
+                  child: Text('Job In Progress',
+                      style: Theme.of(context).textTheme.titleLarge)),
+              const SizedBox(width: 8),
               StatusBadge(status: _status),
             ]),
           ),
@@ -422,9 +419,12 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
                   ),
                 if (_assignment.verified)
                   TextButton.icon(
-                    onPressed: () => context.push('/jobs/${_booking.jobId}/files'),
+                    onPressed: () =>
+                        context.push('/jobs/${_booking.jobId}/files'),
                     icon: const Icon(Icons.attach_file),
-                    label: Text(_status == 'completed' ? 'Photos and receipt' : 'Job photos'),
+                    label: Text(_status == 'completed'
+                        ? 'Photos and receipt'
+                        : 'Job photos'),
                   ),
 
                 // Bid details
@@ -504,7 +504,8 @@ class _JobInProgressScreenState extends State<JobInProgressScreen>
               top: false,
               child: OnRaastaButton(
                 label: switch (_status) {
-                  'completed' => _reviewed ? 'Review submitted' : 'Rate Mechanic',
+                  'completed' =>
+                    _reviewed ? 'Review submitted' : 'Rate Mechanic',
                   'cancelled' => 'Job Cancelled',
                   'disputed' => 'Waiting for dispute resolution',
                   _ => 'Waiting for mechanic confirmation',

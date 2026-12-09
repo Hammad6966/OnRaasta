@@ -14,6 +14,14 @@ class AiService {
   final Dio? client;
   final Dio _diagnosisClient;
 
+  bool get imageAnalysisIsLocal {
+    final uri = Uri.tryParse(ApiConstants.aiUrl);
+    return uri != null &&
+        const {'localhost', '127.0.0.1', '::1', '10.0.2.2'}
+            .contains(uri.host) &&
+        const {'http', 'https'}.contains(uri.scheme);
+  }
+
   Future<Map<String, dynamic>> diagnoseBreakdown(String text,
       {CancelToken? cancelToken}) async {
     final response = await (client ?? ApiService.instance.dio).post(
@@ -32,10 +40,7 @@ class AiService {
   Future<Map<String, dynamic>> diagnosePhotos(List<File> photos,
       {CancelToken? cancelToken}) async {
     final url = '${ApiConstants.aiUrl}/diagnose/image';
-    final uri = Uri.parse(url);
-    if (!const {'localhost', '127.0.0.1', '::1', '10.0.2.2'}
-            .contains(uri.host) ||
-        !const {'http', 'https'}.contains(uri.scheme)) {
+    if (!imageAnalysisIsLocal) {
       throw StateError(
           'Image diagnosis is available only in local development');
     }
@@ -49,7 +54,8 @@ class AiService {
       cancelToken: cancelToken,
       options: options,
     );
-    if (readiness.data?['source'] != 'colcar-onnx' ||
+    final source = readiness.data?['source'];
+    if (!const {'colcar-onnx', 'flat-tyre-pilot-onnx'}.contains(source) ||
         readiness.data?['available'] != true) {
       throw StateError('Image diagnosis model unavailable');
     }
@@ -69,7 +75,7 @@ class AiService {
       options: options,
     );
     final data = response.data;
-    if (data == null || data['source'] != 'colcar-onnx') {
+    if (data == null || data['source'] != source) {
       throw const FormatException('Unexpected image diagnosis response');
     }
     return data;

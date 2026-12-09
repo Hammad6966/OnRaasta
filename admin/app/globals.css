@@ -9,23 +9,68 @@
 }
 
 body {
-  background-color: #050A14;
-  color: #ffffff;
-  font-family: 'DM Sans', sans-serif;
+  color-scheme: dark;
+  background-color: #0b1220;
+  color: #f8fafc;
+  font-family: 'DM Sans', system-ui, sans-serif;
   margin: 0;
 }
 
-/* Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid #98b9ff;
+    outline-offset: 3px;
+  }
+
+  input, select, textarea {
+    min-height: 44px;
+  }
+
+  th, select, input, textarea {
+    font-variant-numeric: tabular-nums;
+  }
 }
-::-webkit-scrollbar-track {
-  background: #0F2040;
+
+@layer components {
+  .admin-panel {
+    @apply min-w-0 rounded-xl border border-brand-border bg-brand-surface;
+  }
+
+  .admin-page-title {
+    @apply font-syne text-2xl font-bold tracking-tight text-brand-textPrimary sm:text-3xl;
+  }
+
+  .admin-action {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-border px-3 text-sm font-semibold text-brand-textPrimary transition-colors hover:bg-brand-surfaceVariant;
+  }
+
+  .admin-error {
+    @apply rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200;
+  }
+
+  .admin-table-wrapper {
+    @apply w-full overflow-x-auto;
+  }
+
+  .admin-table-wrapper table {
+    @apply w-full text-left text-sm;
+  }
+
+  .admin-table-wrapper th {
+    @apply bg-brand-surfaceVariant/50 font-semibold text-brand-textSecondary;
+  }
+
+  .admin-table-wrapper tbody tr:hover {
+    @apply bg-brand-surfaceVariant/40;
+  }
 }
-::-webkit-scrollbar-thumb {
-  background: #1E3A5F;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #2563EB;
+
+html { scrollbar-color: #435875 #121e32; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

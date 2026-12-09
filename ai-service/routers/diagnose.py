@@ -4,13 +4,12 @@ from ipaddress import ip_address
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
-from diagnosis_model import ModelBusy, ModelUnavailable
-from image_diagnosis import InvalidPhoto, MAX_FILE_BYTES, SOURCE
+from diagnosis_model import ModelBusy, ModelUnavailable, run_inference
+from image_diagnosis import InvalidPhoto, MAX_FILE_BYTES, PILOT_SOURCE, SOURCE
 from internal_access import require_internal
 from routers.estimate import CostRange
 
@@ -94,7 +93,8 @@ def require_local_image_access(request: Request):
 async def image_status(request: Request):
     require_local_image_access(request)
     models = list(request.app.state.image_diagnosis.detectors)
-    return {"source": SOURCE, "available": bool(models), "models": models}
+    return {"source": PILOT_SOURCE if models == ["pilot"] else SOURCE,
+            "available": bool(models), "models": models}
 
 
 class UploadTooLarge(MultiPartException):
@@ -157,18 +157,15 @@ async def diagnose_image(request: Request):
         raise HTTPException(503, "Image diagnosis is busy", headers={"Retry-After": "1"}) from None
     try:
         photos = await read_photos(request)
-        try:
-            runtime.slots.acquire_nowait()
-        except anyio.WouldBlock:
-            raise HTTPException(503, "AI inference is busy", headers={"Retry-After": "1"}) from None
-        try:
-            return await run_in_threadpool(runtime.predict, photos)
-        except InvalidPhoto as error:
-            raise HTTPException(422, str(error)) from None
-        except Exception as error:
-            LOGGER.error("Image diagnosis failed (%s)", type(error).__name__)
-            raise HTTPException(503, "Image diagnosis inference failed") from None
-        finally:
-            runtime.slots.release()
-    finally:
+    except BaseException:
         runtime.uploads.release()
+        raise
+    try:
+        return await run_inference(runtime.slots, runtime.predict, photos, on_finish=runtime.uploads.release)
+    except ModelBusy:
+        raise HTTPException(503, "AI inference is busy", headers={"Retry-After": "1"}) from None
+    except InvalidPhoto as error:
+        raise HTTPException(422, str(error)) from None
+    except Exception as error:
+        LOGGER.error("Image diagnosis failed (%s)", type(error).__name__)
+        raise HTTPException(503, "Image diagnosis inference failed") from None

@@ -9,6 +9,7 @@ import {
   Shield,
   TrendingUp,
   Clock,
+  Siren,
 } from 'lucide-react';
 import {
   LineChart,
@@ -27,6 +28,7 @@ import { adminRequest } from '../lib/admin-api';
 import { formatMinor } from '../lib/admin-format';
 import { useAdminSos } from '../lib/use-admin-sos';
 import type { BookedAmounts } from '../lib/types';
+import { AdminStatus } from './components/admin-status';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -73,51 +75,26 @@ function KpiCard({
   iconColor: string;
 }) {
   return (
-    <div className="bg-[#0F2040] rounded-2xl p-6 border border-[#1E3A5F] relative overflow-hidden">
-      <div
-        className="absolute top-4 right-4 p-2 rounded-xl"
-        style={{ backgroundColor: `${iconColor}20` }}
-      >
-        <span style={{ color: iconColor }}>{icon}</span>
+    <div className="admin-panel p-4 sm:p-5">
+      <div className="mb-3 flex min-h-10 items-center gap-3">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg"
+          style={{ backgroundColor: `${iconColor}22`, color: iconColor }}>{icon}</span>
+        <p className="min-w-0 text-sm font-medium text-brand-textSecondary">{label}</p>
       </div>
-      <p className="text-[#94A3B8] text-sm mb-2">{label}</p>
-      <p className="text-3xl font-bold text-white" style={{ fontFamily: 'Syne, sans-serif' }}>
+      <p className="break-words text-2xl font-bold tabular-nums text-brand-textPrimary sm:text-3xl">
         {value}
       </p>
       {trend && (
-        <p className="text-[#22C55E] text-xs mt-2 flex items-center gap-1">
+        <p className="text-brand-success text-xs mt-2 flex items-center gap-1">
           <TrendingUp size={12} /> {trend}
         </p>
       )}
-      {detail && <p className="text-slate-400 text-xs mt-2">{detail}</p>}
+      {detail && <p className="mt-2 text-xs text-brand-textSecondary">{detail}</p>}
     </div>
   );
 }
 
 // ── Status badge ──────────────────────────────────────────────────────────────
-
-const STATUS_STYLES: Record<string, string> = {
-  pending:     'bg-yellow-500/10 text-yellow-400 border-yellow-500/30',
-  bidding:     'bg-blue-500/10   text-blue-400   border-blue-500/30',
-  accepted:    'bg-green-500/10  text-green-400  border-green-500/30',
-  en_route:    'bg-blue-500/10   text-blue-400   border-blue-500/30',
-  arrived:     'bg-orange-500/10 text-orange-400 border-orange-500/30',
-  in_progress: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
-  disputed:    'bg-orange-500/10 text-orange-400 border-orange-500/30',
-  completed:   'bg-green-500/10  text-green-400  border-green-500/30',
-  cancelled:   'bg-red-500/10    text-red-400    border-red-500/30',
-};
-
-function StatusBadge({ status }: { status: string }) {
-  const cls = STATUS_STYLES[status] ?? 'bg-gray-500/10 text-gray-400 border-gray-500/30';
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border capitalize ${cls}`}>
-      {status.replace(/_/g, ' ')}
-    </span>
-  );
-}
-
-// ── Donut colours ─────────────────────────────────────────────────────────────
 
 const FAULT_COLORS = ['#2563EB', '#F97316', '#22C55E', '#EF4444', '#F59E0B', '#94A3B8'];
 
@@ -176,8 +153,12 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div role="status" aria-label="Loading dashboard" className="flex items-center justify-center h-64">
-        <div className="w-8 h-8 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
+      <div role="status" aria-label="Loading dashboard" className="space-y-4">
+        <h1 className="font-syne text-3xl font-bold">Dashboard</h1>
+        <p className="text-sm text-brand-textSecondary">Loading dashboard data…</p>
+        <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => <div key={index} className="admin-panel h-28 motion-safe:animate-pulse" />)}
+        </div>
       </div>
     );
   }
@@ -185,24 +166,27 @@ export default function DashboardPage() {
   return (
     <div>
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-white" style={{ fontFamily: 'Syne, sans-serif' }}>
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-brand-border pb-5">
+        <div><h1 className="font-syne text-3xl font-bold tracking-tight text-white sm:text-4xl">
           Dashboard
         </h1>
-        <p className="text-[#94A3B8] text-sm mt-1">
+        <p className="mt-2 flex items-center gap-2 text-sm text-brand-textSecondary">
+          <Clock size={15} aria-hidden="true" />
           Data refreshes every 60 seconds
-        </p>
-      </div>
+        </p></div>
+        <button type="button" className="admin-action" onClick={fetchAll}>Refresh dashboard</button>
+      </header>
 
-      {error && <p role="alert" className="text-red-400 mb-4">{error} <button className="underline" onClick={fetchAll}>Retry</button></p>}
-      <div role="status" className={`mb-4 rounded-lg border px-4 py-3 ${sos && sos > 0 ? 'border-red-500 bg-red-950' : 'border-[#1E3A5F]'}`}>
-        <Link href="/sos" className="font-semibold underline">
+      {error && <p role="alert" className="admin-error mb-4">{error} <button className="underline" onClick={fetchAll}>Retry</button></p>}
+      <div className={`admin-panel mb-5 flex flex-wrap items-center gap-3 px-4 py-3 ${sos && sos > 0 ? 'border-red-500/60 bg-red-950' : ''}`}>
+        <Siren size={19} aria-hidden="true" className={sos && sos > 0 ? 'text-red-300' : 'text-brand-textSecondary'} />
+        <Link href="/sos" className="font-semibold underline-offset-4 hover:underline" aria-live="polite">
           {sos == null ? 'SOS status unavailable' : sos === 0 ? 'No active SOS reports' : `${sos} active SOS report${sos === 1 ? '' : 's'}`}
         </Link>
-        <span className="ml-3 text-sm text-slate-300">{liveSos ? 'Live updates' : 'Polling fallback'}</span>
-        <button onClick={refreshSos} className="ml-3 text-sm underline">Refresh SOS</button>
+        <span className="text-xs text-brand-textSecondary">{liveSos ? 'Live updates' : 'Polling fallback'}</span>
+        <button onClick={refreshSos} className="admin-action sm:ml-auto">Refresh SOS</button>
       </div>
-      <p className="text-[#94A3B8] mb-4">{stats ? `Completed jobs: ${stats.bookedTotals.completedJobs}; incomplete financial records excluded: ${stats.bookedTotals.unpricedJobs}` : 'Dashboard data unavailable'}</p>
+      <p className="text-brand-textSecondary mb-4">{stats ? `Completed jobs: ${stats.bookedTotals.completedJobs}; incomplete financial records excluded: ${stats.bookedTotals.unpricedJobs}` : 'Dashboard data unavailable'}</p>
       {stats && <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4"><KpiCard label="Gross Booked Amount (not cash collected)" value={formatMinor(stats.bookedTotals.grossMinor)} icon={<Car size={24}/>} iconColor="#2563EB"/><KpiCard label="Booked Platform Commission (not collected)" value={formatMinor(stats.bookedTotals.commissionMinor)} icon={<Shield size={24}/>} iconColor="#F97316"/></div>}
       {/* KPI grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
@@ -245,7 +229,7 @@ export default function DashboardPage() {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         {/* Line chart */}
-        <div className="bg-[#0F2040] rounded-2xl p-6 border border-[#1E3A5F]">
+        <div className="bg-brand-surface rounded-2xl p-6 border border-brand-border">
           <h2
             className="text-white font-semibold mb-6"
             style={{ fontFamily: 'Syne, sans-serif' }}
@@ -290,14 +274,14 @@ export default function DashboardPage() {
               </LineChart>
             </ResponsiveContainer>
           ) : (
-            <div className="flex items-center justify-center h-[220px] text-[#94A3B8] text-sm">
+            <div className="flex items-center justify-center h-[220px] text-brand-textSecondary text-sm">
               {jobsChart === null ? 'Job chart unavailable' : 'No job activity recorded'}
             </div>
           )}
         </div>
 
         {/* Donut chart */}
-        <div className="bg-[#0F2040] rounded-2xl p-6 border border-[#1E3A5F]">
+        <div className="bg-brand-surface rounded-2xl p-6 border border-brand-border">
           <h2
             className="text-white font-semibold mb-4"
             style={{ fontFamily: 'Syne, sans-serif' }}
@@ -341,7 +325,7 @@ export default function DashboardPage() {
               </PieChart>
             </ResponsiveContainer>
           ) : (
-            <div className="flex items-center justify-center h-[240px] text-[#94A3B8] text-sm">
+            <div className="flex items-center justify-center h-[240px] text-brand-textSecondary text-sm">
               {faults === null ? 'Fault chart unavailable' : 'No classified faults recorded'}
             </div>
           )}
@@ -349,7 +333,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Recent jobs table */}
-      <div className="bg-[#0F2040] rounded-2xl p-6 border border-[#1E3A5F]">
+      <div className="bg-brand-surface rounded-2xl p-6 border border-brand-border">
         <h2
           className="text-white font-semibold mb-5"
           style={{ fontFamily: 'Syne, sans-serif' }}
@@ -358,16 +342,16 @@ export default function DashboardPage() {
         </h2>
 
         {!recentJobs?.length ? (
-          <p className="text-[#94A3B8] text-sm text-center py-8">{recentJobs === null ? 'Recent jobs unavailable' : 'No jobs yet'}</p>
+          <p className="text-brand-textSecondary text-sm text-center py-8">{recentJobs === null ? 'Recent jobs unavailable' : 'No jobs yet'}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="admin-table-wrapper">
             <table className="w-full text-sm">
               <thead>
                 <tr>
                   {['Job ID', 'User', 'Status', 'Fault', 'Booked Amount', 'Time'].map((h) => (
                     <th
                       key={h}
-                      className="text-left text-xs text-[#94A3B8] uppercase tracking-wider pb-3 pr-6 font-medium whitespace-nowrap"
+                      className="text-left text-xs text-brand-textSecondary uppercase tracking-wider pb-3 pr-6 font-medium whitespace-nowrap"
                     >
                       {h}
                     </th>
@@ -378,20 +362,20 @@ export default function DashboardPage() {
                 {recentJobs.map((job) => (
                   <tr
                     key={job._id}
-                    className="border-t border-[#1E3A5F] hover:bg-[#0D1B2E] transition-colors"
+                    className="border-t border-brand-border hover:bg-brand-surfaceVariant transition-colors"
                   >
-                    <td className="py-3 pr-6 text-[#94A3B8] font-mono text-xs">
+                    <td className="py-3 pr-6 text-brand-textSecondary font-mono text-xs">
                       <Link href={`/jobs/${job._id}`} className="text-blue-200 underline">#{job.jobId}</Link>
                     </td>
                     <td className="py-3 pr-6 text-white">{job.user}</td>
                     <td className="py-3 pr-6">
-                      <StatusBadge status={job.status} />
+                      <AdminStatus status={job.status} />
                     </td>
-                    <td className="py-3 pr-6 text-[#94A3B8] capitalize">{job.fault}</td>
+                    <td className="py-3 pr-6 text-brand-textSecondary capitalize">{job.fault}</td>
                     <td className="py-3 pr-6 text-white">
                       {job.amount != null ? `PKR ${job.amount.toLocaleString()}` : '—'}
                     </td>
-                    <td className="py-3 text-[#94A3B8] whitespace-nowrap flex items-center gap-1 pt-4">
+                    <td className="py-3 text-brand-textSecondary whitespace-nowrap flex items-center gap-1 pt-4">
                       <Clock size={12} />
                       {new Date(job.createdAt).toLocaleDateString('en-PK', {
                         month: 'short',

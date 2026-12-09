@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Route, ShieldCheck } from 'lucide-react';
 
 import { ADMIN_API as API, saveAdminSession } from '../../lib/admin-api';
 
@@ -51,29 +51,34 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050A14] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#0F2040] rounded-2xl p-8 border border-[#1E3A5F]">
+    <main className="grid min-h-screen place-items-center bg-brand-bg p-4 sm:p-8">
+      <div className="admin-panel grid w-full max-w-[54rem] overflow-hidden lg:grid-cols-[.9fr_1.1fr]">
+        <div className="hidden flex-col justify-between border-r border-brand-border bg-[#10274B] p-9 lg:flex">
+          <span className="grid size-14 place-items-center rounded-xl bg-white/10 text-blue-200"><Route size={26} aria-hidden="true" /></span>
+          <div>
+            <p className="font-syne text-3xl font-bold tracking-tight">On<span className="text-brand-accent">Raasta</span></p>
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-blue-100">Manage roadside requests, mechanic verification and emergency alerts.</p>
+          </div>
+        </div>
+        <div className="p-6 sm:p-9">
         {/* Logo */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold" style={{ fontFamily: 'Syne, sans-serif' }}>
-            <span className="text-white">On</span>
-            <span className="text-[#F97316]">Raasta</span>
-          </h1>
-          <p className="text-[#94A3B8] text-sm mt-2">Admin Portal</p>
+        <div className="mb-7">
+          <p className="mb-3 font-syne text-xl font-bold lg:hidden">On<span className="text-brand-accent">Raasta</span></p>
+          <h1 className="font-syne text-3xl font-bold tracking-tight">Admin sign in</h1>
         </div>
 
         {/* Error */}
         {error && (
-          <div role="alert" className="mb-5 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+          <div role="alert" className="admin-error mb-5">
             {error}
           </div>
         )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4" aria-busy={loading}>
           {/* Email */}
           <div>
-            <label htmlFor="admin-email" className="block text-xs text-[#94A3B8] uppercase tracking-wider mb-2 font-medium">
+            <label htmlFor="admin-email" className="block text-xs text-brand-textSecondary uppercase tracking-wider mb-2 font-medium">
               Email
             </label>
             <input
@@ -84,13 +89,13 @@ export default function LoginPage() {
               placeholder="admin@onraasta.com"
               required
               autoComplete="email"
-              className="w-full bg-[#0D1B2E] border border-[#1E3A5F] rounded-xl p-3 text-white placeholder-[#94A3B8] text-sm outline-none focus:border-[#2563EB] transition-colors"
+              className="w-full bg-brand-surfaceVariant border border-brand-border rounded-xl p-3 text-white placeholder-brand-textSecondary text-sm outline-none focus:border-brand-primary transition-colors"
             />
           </div>
 
           {/* Password */}
           <div>
-            <label htmlFor="admin-password" className="block text-xs text-[#94A3B8] uppercase tracking-wider mb-2 font-medium">
+            <label htmlFor="admin-password" className="block text-xs text-brand-textSecondary uppercase tracking-wider mb-2 font-medium">
               Password
             </label>
             <div className="relative">
@@ -102,12 +107,12 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 required
                 autoComplete="current-password"
-                className="w-full bg-[#0D1B2E] border border-[#1E3A5F] rounded-xl p-3 pr-11 text-white placeholder-[#94A3B8] text-sm outline-none focus:border-[#2563EB] transition-colors"
+                className="w-full bg-brand-surfaceVariant border border-brand-border rounded-xl p-3 pr-11 text-white placeholder-brand-textSecondary text-sm outline-none focus:border-brand-primary transition-colors"
               />
               <button
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white transition-colors"
+                className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-brand-textSecondary transition-colors hover:text-white"
                 aria-label={showPw ? 'Hide password' : 'Show password'}
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -119,7 +124,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white rounded-2xl py-3 font-medium text-sm transition-colors flex items-center justify-center gap-2 mt-2"
+            className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-primary px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
           >
             {loading ? (
               <>
@@ -132,10 +137,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="text-[#94A3B8] text-xs text-center mt-6">
-          Authorized administrator access only.
+        <p className="mt-6 flex items-center gap-2 text-xs text-brand-textSecondary">
+          <ShieldCheck size={15} aria-hidden="true" /> Authorized administrator access only.
         </p>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

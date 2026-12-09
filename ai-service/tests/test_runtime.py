@@ -74,14 +74,29 @@ class DiagnosisRuntimeTests(unittest.TestCase):
             self.assertEqual(result.json(), {"detail": "Text diagnosis inference failed"})
             self.assertNotIn("sensitive details", str(logs.output))
 
-    def test_concurrency_rejects_overflow_and_releases_slot(self):
-        started, unblock = threading.Event(), threading.Event()
+    def test_same_size_corruption_prevents_readiness(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            manifest = directory / "manifest.json"
+            manifest.write_text(json.dumps({MODEL_FILES["int8"]: [1, "0" * 64]}), encoding="utf-8")
+            (directory / MODEL_FILES["int8"]).write_bytes(b"X")
+            with patch("model_artifacts.MANIFEST", manifest), patch.dict(os.environ, {
+                "ONRAASTA_DIAGNOSIS_MODEL_DIR": temporary, "ONRAASTA_DIAGNOSIS_VARIANT": "int8",
+            }), self.assertLogs("diagnosis_model", level="ERROR") as logs, TestClient(app, headers=self.headers) as client:
+                self.assertEqual(client.get("/ready").status_code, 503)
+                self.assertEqual(client.post("/diagnose/text", json={"text": "Tyre flat"}).status_code, 503)
+                self.assertIn("SHA-256 mismatch", str(logs.output))
+                self.assertNotIn(temporary, str(logs.output))
+
+    def test_concurrency_rejects_overflow_and_holds_slot_after_cancellation(self):
+        started, unblock, finished = threading.Event(), threading.Event(), threading.Event()
 
         class BlockingClassifier:
             def predict(self, text):
                 started.set()
                 if not unblock.wait(5):
                     raise TimeoutError
+                finished.set()
                 return "unknown", 0.3
 
         async def exercise():
@@ -94,9 +109,18 @@ class DiagnosisRuntimeTests(unittest.TestCase):
                 self.assertTrue(await asyncio.to_thread(started.wait, 5))
                 with self.assertRaises(ModelBusy):
                     await runtime.predict("Second")
+                first.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await first
+                with self.assertRaises(ModelBusy):
+                    await runtime.predict("After cancellation")
             finally:
                 unblock.set()
-                await first
+                self.assertTrue(await asyncio.to_thread(finished.wait, 5))
+            for _ in range(100):
+                if runtime.slots.value:
+                    break
+                await asyncio.sleep(0.01)
             self.assertEqual(await runtime.predict("Third"), ("unknown", 0.3))
 
         asyncio.run(exercise())
@@ -122,11 +146,16 @@ class DiagnosisRuntimeTests(unittest.TestCase):
             with self.subTest(variant=variant), patch.dict(os.environ, {
                 "ONRAASTA_DIAGNOSIS_VARIANT": variant, "ONRAASTA_DIAGNOSIS_THREADS": "1",
                 "ONRAASTA_DIAGNOSIS_CONCURRENCY": "1",
+                "ONRAASTA_DIAGNOSIS_PROFILE": "",
             }), TestClient(app, headers=self.headers) as client:
                 self.assertEqual(client.get("/ready").json(), {"status": "ready"})
                 self.assertEqual(app.state.diagnosis.variant, variant)
                 loaded = app.state.diagnosis.classifier
                 self.assertEqual(loaded.session.get_providers(), ["CPUExecutionProvider"])
+                self.assertEqual(loaded.profile, "low-memory" if variant == "int8" else "reference")
+                session_options = loaded.session.get_session_options()
+                self.assertEqual(session_options.enable_cpu_mem_arena, variant == "fp32")
+                self.assertEqual(session_options.enable_mem_pattern, variant == "fp32")
                 self.assertEqual(len(loaded.tokenizer.encode("engine " * 500).ids), 128)
                 confidences = set()
                 unknown_count = 0

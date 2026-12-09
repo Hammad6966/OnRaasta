@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/onraasta_theme.dart';
+import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/screen_section.dart';
 import '../../providers/obd_controller.dart';
 import '../../services/obd_ble.dart';
 import '../../services/obd_protocol.dart';
@@ -90,62 +93,73 @@ class _ObdPanelScreenState extends ConsumerState<ObdPanelScreen>
                 leading: Icon(Icons.science_outlined),
                 title: Text('SIMULATED — no vehicle connected'),
               )),
-            Text(
-                switch (status) {
-                  ObdStatus.idle => 'Disconnected',
-                  ObdStatus.scanning => 'Scanning for BLE devices…',
-                  ObdStatus.connecting =>
-                    'Connecting to ${controller.selected?.name}…',
-                  ObdStatus.connected =>
-                    '${controller.simulated ? 'Simulated adapter' : 'Adapter connected'}: ${controller.selected?.name}',
-                  ObdStatus.disconnecting => 'Disconnecting…',
-                  ObdStatus.error => 'Adapter unavailable',
-                },
-                style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text(
-                'Choose your own ELM327-compatible BLE adapter. Bluetooth Classic-only adapters are unsupported. Readings stay on this device.'),
-            if (working)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: LinearProgressIndicator(
-                    semanticsLabel: 'Adapter operation in progress'),
-              ),
-            if (controller.notice case final notice?)
-              Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    notice,
-                    style: TextStyle(
-                        color: status == ObdStatus.error ? colors.error : null),
-                  )),
-            Wrap(
-              spacing: 8,
-              children: [
-                if (available)
-                  FilledButton.icon(
-                    onPressed: controller.scan,
-                    icon: const Icon(Icons.bluetooth_searching),
-                    label: const Text('Scan for adapters'),
+            OnRaastaCard(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  SectionHeading(
+                      switch (status) {
+                        ObdStatus.idle => 'Disconnected',
+                        ObdStatus.scanning => 'Scanning for BLE devices…',
+                        ObdStatus.connecting =>
+                          'Connecting to ${controller.selected?.name}…',
+                        ObdStatus.connected =>
+                          '${controller.simulated ? 'Simulated adapter' : 'Adapter connected'}: ${controller.selected?.name}',
+                        ObdStatus.disconnecting => 'Disconnecting…',
+                        ObdStatus.error => 'Adapter unavailable',
+                      },
+                      description:
+                          'ELM327-compatible BLE adapters only. Readings stay on this device.',
+                      action: IconTile(active
+                          ? Icons.bluetooth_connected
+                          : Icons.bluetooth)),
+                  const SizedBox(height: 12),
+                  if (working)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: LinearProgressIndicator(
+                          semanticsLabel: 'Adapter operation in progress'),
+                    ),
+                  if (controller.notice case final notice?)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          notice,
+                          style: TextStyle(
+                              color: status == ObdStatus.error
+                                  ? colors.error
+                                  : null),
+                        )),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (available)
+                        FilledButton.icon(
+                          onPressed: controller.scan,
+                          icon: const Icon(Icons.bluetooth_searching),
+                          label: const Text('Scan for adapters'),
+                        ),
+                      if (!available && status != ObdStatus.disconnecting)
+                        OutlinedButton(
+                          onPressed: () => controller.disconnect(
+                              clearDevices: status == ObdStatus.scanning),
+                          child: Text(status == ObdStatus.scanning
+                              ? 'Stop scan'
+                              : 'Disconnect'),
+                        ),
+                      TextButton.icon(
+                        onPressed: status == ObdStatus.connecting ||
+                                status == ObdStatus.disconnecting
+                            ? null
+                            : () => _editSettings(!active),
+                        icon: const Icon(Icons.settings_outlined),
+                        label: Text(
+                            active ? 'Alert settings' : 'Adapter and alerts'),
+                      ),
+                    ],
                   ),
-                if (!available && status != ObdStatus.disconnecting)
-                  OutlinedButton(
-                    onPressed: () => controller.disconnect(
-                        clearDevices: status == ObdStatus.scanning),
-                    child: Text(status == ObdStatus.scanning
-                        ? 'Stop scan'
-                        : 'Disconnect'),
-                  ),
-                TextButton.icon(
-                  onPressed: status == ObdStatus.connecting ||
-                          status == ObdStatus.disconnecting
-                      ? null
-                      : () => _editSettings(!active),
-                  icon: const Icon(Icons.settings_outlined),
-                  label: Text(active ? 'Alert settings' : 'Adapter and alerts'),
-                ),
-              ],
-            ),
+                ])),
             if (available || status == ObdStatus.scanning)
               for (final device in controller.devices)
                 Card(
@@ -156,27 +170,47 @@ class _ObdPanelScreenState extends ConsumerState<ObdPanelScreen>
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => controller.connect(device, _profile),
                 )),
-            const SizedBox(height: 16),
-            Text(
-                controller.simulated
-                    ? 'Simulated readings'
-                    : 'Vehicle readings',
-                style: Theme.of(context).textTheme.titleLarge),
-            Text(updated == null
-                ? 'Last update unavailable'
-                : 'Last updated ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(updated), alwaysUse24HourFormat: true)}:${updated.second.toString().padLeft(2, '0')}'),
-            for (final signal in ObdSignal.values)
-              Card(
-                  child: ListTile(
-                leading: Icon(switch (signal) {
-                  ObdSignal.rpm => Icons.monitor_heart_outlined,
-                  ObdSignal.speed => Icons.speed,
-                  ObdSignal.coolant => Icons.thermostat,
-                  ObdSignal.voltage => Icons.battery_charging_full,
-                }),
-                title: Text(signal.label),
-                subtitle: Text(_reading(controller, signal)),
-              )),
+            const SizedBox(height: UiMetrics.section),
+            SectionHeading(
+              controller.simulated ? 'Simulated readings' : 'Vehicle readings',
+              description: updated == null
+                  ? 'Last update unavailable'
+                  : 'Last updated ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(updated), alwaysUse24HourFormat: true)}:${updated.second.toString().padLeft(2, '0')}',
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(builder: (context, constraints) {
+              final twoColumns = constraints.maxWidth >= 320 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 21;
+              final width = twoColumns
+                  ? (constraints.maxWidth - 8) / 2
+                  : constraints.maxWidth;
+              return Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final signal in ObdSignal.values)
+                  SizedBox(
+                      width: width,
+                      child: OnRaastaCard(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              IconTile(switch (signal) {
+                                ObdSignal.rpm => Icons.monitor_heart_outlined,
+                                ObdSignal.speed => Icons.speed_outlined,
+                                ObdSignal.coolant => Icons.thermostat_outlined,
+                                ObdSignal.voltage =>
+                                  Icons.battery_charging_full,
+                              }),
+                              const SizedBox(height: 9),
+                              Text(signal.label,
+                                  style: Theme.of(context).textTheme.bodySmall),
+                              const SizedBox(height: 4),
+                              Text(_reading(controller, signal),
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium),
+                            ]),
+                      )),
+              ]);
+            }),
             for (final alert in _thresholds.alerts(controller.readings))
               Card(
                   child: ListTile(
@@ -184,8 +218,7 @@ class _ObdPanelScreenState extends ConsumerState<ObdPanelScreen>
                 title: Text(alert),
               )),
             const SizedBox(height: 16),
-            Text('Stored trouble codes',
-                style: Theme.of(context).textTheme.titleLarge),
+            const SectionHeading('Stored trouble codes'),
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton(

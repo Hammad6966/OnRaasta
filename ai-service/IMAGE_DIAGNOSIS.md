@@ -83,6 +83,8 @@ Development tests overlapped some benchmark runs, so treat latency as a local ob
 
 The front-end fixture description identifies a dirty headlight, so the `lamp_broken` prediction is unverified. The tyre model missed the flat tyre and gave a false detection on a brick wall. `Good` never produces a fault suggestion or a roadworthiness signal. The sample set is too small for estimates of accuracy, recall or false-positive rate. These observations support a local demonstration only.
 
+The later INT8 allocator comparison used the same ColCar graphs, shapes, thresholds and decoder. Image inference remains opt-in and loopback-only. See the [combined resource measurements and candidate decision](../docs/AI_OPTIMIZATION_AND_DEPLOYMENT.md#local-windows-measurements).
+
 ### Focused verification
 
 ```powershell

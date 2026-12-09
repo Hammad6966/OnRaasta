@@ -122,6 +122,7 @@ class _Diagnosis extends AiService {
   bool unavailable = false;
   String fault = 'dead_battery';
   bool photoUnavailable = false;
+  String? pilotPhotoOutcome;
   int analyzedPhotos = 0;
   final estimateFaults = <String>[];
   bool estimateUnavailable = false;
@@ -137,6 +138,24 @@ class _Diagnosis extends AiService {
       {CancelToken? cancelToken}) async {
     analyzedPhotos = photos.length;
     if (photoUnavailable) throw StateError('Photo analysis unavailable');
+    if (pilotPhotoOutcome case final outcome?) {
+      final sawFlat = outcome == 'flat_detected';
+      return {
+        'source': 'flat-tyre-pilot-onnx',
+        'combined_fault_class': sawFlat ? 'flat_tire' : 'unknown',
+        'photo_outcomes': [outcome],
+        'detections': [
+          if (sawFlat)
+            {
+              'class': 'flat_tire',
+              'model': 'pilot',
+              'confidence': .91,
+              'image_index': 0,
+              'bbox': [1, 2, 55, 60]
+            },
+        ],
+      };
+    }
     return {
       'source': 'colcar-onnx',
       'combined_fault_class': 'flat_tire',
@@ -529,8 +548,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('photo finding reaches job matching only after confirmation',
+  testWidgets('pilot photo finding reaches job matching only after confirmation',
       (tester) async {
+    diagnosis.pilotPhotoOutcome = 'flat_detected';
     final submit = await openReport(tester);
     adapter.respond = (_) async => _jsonResponse({'success': false});
     await tapVoice(tester, find.text('Add').first);
@@ -553,6 +573,23 @@ void main() {
     expect(find.text('Remove confirmed photo suggestion'), findsNothing);
     await finish(tester);
   });
+
+  for (final (outcome, message) in [
+    ('no_supported_fault', 'No supported fault detected'),
+    ('uncertain', 'Try a clear vehicle or tyre photo'),
+  ]) {
+    testWidgets('pilot photo shows $outcome without a fault suggestion',
+        (tester) async {
+      diagnosis.pilotPhotoOutcome = outcome;
+      await openReport(tester);
+      await tapVoice(tester, find.text('Add').first);
+      await tapVoice(tester, find.text('Analyze photos'));
+      expect(find.textContaining(message), findsOneWidget);
+      expect(find.text('Confirm flat tyre suggestion'), findsNothing);
+      expect(diagnosis.estimateFaults, isEmpty);
+      await finish(tester);
+    });
+  }
 
   testWidgets('failed photo analysis preserves manual fault selection',
       (tester) async {

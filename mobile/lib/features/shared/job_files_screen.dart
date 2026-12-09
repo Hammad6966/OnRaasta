@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../core/widgets/screen_section.dart';
 
 import '../../models/bid_model.dart';
 import '../../services/api_service.dart';
@@ -152,25 +153,31 @@ class _JobFilesScreenState extends State<JobFilesScreen> {
             icon: const Icon(Icons.refresh)),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy)
+          const LinearProgressIndicator(semanticsLabel: 'Loading job files'),
         if (_error != null)
-          Text(_error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ScreenNotice(
+              icon: Icons.error_outline, message: _error!, error: true),
         if (_job != null) ...[
           if (status == 'completed') ...[
             FilledButton.icon(
                 onPressed: _busy ? null : _receipt,
                 icon: const Icon(Icons.file_download_outlined),
                 label: const Text('Download or share receipt')),
-            const Text('Service receipt only. Payment status is unverified.'),
+            const SizedBox(height: 6),
+            const ScreenNotice(
+                icon: Icons.receipt_long_outlined,
+                message: 'Service receipt only. Payment status is unverified.'),
             const SizedBox(height: 16),
           ],
-          Text('Breakdown photos',
-              style: Theme.of(context).textTheme.titleMedium),
+          const SectionHeading('Breakdown photos'),
           if (_photos?.isEmpty == true)
-            const Text('No current photos for this job.'),
+            const ScreenNotice(
+                icon: Icons.photo_outlined,
+                message: 'No current photos for this job.'),
           for (final photo in _photos ?? const <JobPhoto>[])
-            ListTile(
+            Card(
+                child: ListTile(
               onTap: _busy ? null : () => _preview(photo),
               leading: const Icon(Icons.photo_outlined),
               title: Text('View photo ${photo.slot + 1}'),
@@ -181,7 +188,7 @@ class _JobFilesScreenState extends State<JobFilesScreen> {
                       icon: const Icon(Icons.delete_outline),
                     )
                   : null,
-            ),
+            )),
         ],
       ]),
     );

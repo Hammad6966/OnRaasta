@@ -1,26 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 
 class StatusBadge extends StatelessWidget {
   final String status;
 
   const StatusBadge({super.key, required this.status});
-
-  static const _statusColors = <String, Color>{
-    'pending': AppColors.darkWarning,
-    'bidding': AppColors.darkPrimary,
-    'accepted': AppColors.darkSuccess,
-    'en_route': AppColors.darkPrimary,
-    'arrived': AppColors.darkSuccess,
-    'in_progress': AppColors.darkAccent,
-    'disputed': AppColors.darkError,
-    'completed': AppColors.darkSuccess,
-    'cancelled': AppColors.darkError,
-  };
-
-  Color get _color =>
-      _statusColors[status.toLowerCase()] ?? AppColors.darkTextSecondary;
 
   String get _label => status
       .replaceAll('_', ' ')
@@ -30,21 +14,30 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _color;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final color = switch (status.toLowerCase()) {
+      'pending' ||
+      'disputed' =>
+        dark ? AppColors.darkWarning : AppColors.lightWarning,
+      'bidding' || 'en_route' || 'in_progress' => theme.colorScheme.primary,
+      'accepted' ||
+      'arrived' ||
+      'completed' =>
+        dark ? AppColors.darkSuccess : AppColors.lightSuccess,
+      'cancelled' || 'rejected' => theme.colorScheme.error,
+      'expired' || 'declined' || _ => theme.colorScheme.onSurfaceVariant,
+    };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.4)),
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Text(
         _label,
-        style: GoogleFonts.dmSans(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: color,
-        ),
+        style: theme.textTheme.labelMedium
+            ?.copyWith(fontWeight: FontWeight.w700, color: color),
       ),
     );
   }

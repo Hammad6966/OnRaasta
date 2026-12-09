@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../theme/app_colors.dart';
+import '../theme/onraasta_theme.dart';
 
 class OnRaastaButton extends StatelessWidget {
   final String label;
@@ -25,76 +24,34 @@ class OnRaastaButton extends StatelessWidget {
   VoidCallback? get _effectiveOnPressed =>
       (isLoading || isDisabled) ? null : onPressed;
 
-  Widget _buildChild() {
-    if (isLoading) {
-      return const SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-      );
-    }
-    return Row(
-      mainAxisSize: isFullWidth ? MainAxisSize.max : MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18, color: Colors.white),
-          const SizedBox(width: 8),
-        ],
-        Text(
-          label,
-          style: GoogleFonts.dmSans(
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-            color: Colors.white,
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final size = Size(isFullWidth ? double.infinity : 0, 52);
-
-    final button = isPrimary
-        ? SizedBox(
-            width: isFullWidth ? double.infinity : null,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: _effectiveOnPressed,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.darkPrimary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppColors.darkPrimary,
-                elevation: 0,
-                minimumSize: size,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: _buildChild(),
+    final colors = Theme.of(context).colorScheme;
+    final child = isLoading
+        ? SizedBox.square(
+            dimension: 20,
+            child: CircularProgressIndicator(
+              semanticsLabel: '$label in progress',
+              strokeWidth: 2,
+              color: colors.primary,
             ),
           )
-        : SizedBox(
-            width: isFullWidth ? double.infinity : null,
-            height: 52,
-            child: OutlinedButton(
-              onPressed: _effectiveOnPressed,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: AppColors.darkBorder, width: 1.5),
-                minimumSize: size,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: _buildChild(),
-            ),
+        : Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              if (icon case final value?) Icon(value, size: 20),
+              Text(label, textAlign: TextAlign.center),
+            ],
           );
-
-    return isDisabled
-        ? Opacity(opacity: 0.5, child: button)
-        : button;
+    final button = isPrimary
+        ? ElevatedButton(onPressed: _effectiveOnPressed, child: child)
+        : OutlinedButton(onPressed: _effectiveOnPressed, child: child);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: UiMetrics.controlHeight),
+      child:
+          SizedBox(width: isFullWidth ? double.infinity : null, child: button),
+    );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/widgets/screen_section.dart';
 import '../../models/app_notification.dart';
 import '../../models/bid_model.dart';
 import '../../providers/auth_provider.dart';
@@ -28,10 +29,11 @@ class NotificationBell extends StatelessWidget {
   }
 
   Widget _button(BuildContext context, int unread) {
+    final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xD9050A14),
-        border: Border.all(color: const Color(0xFF1E3A5F)),
+        color: colors.surface,
+        border: Border.all(color: colors.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),
       child: IconButton(
@@ -41,7 +43,7 @@ class NotificationBell extends StatelessWidget {
         icon: Badge(
           isLabelVisible: unread > 0,
           label: Text(unread > 99 ? '99+' : '$unread'),
-          child: const Icon(Icons.notifications_outlined, color: Colors.white),
+          child: Icon(Icons.notifications_outlined, color: colors.onSurface),
         ),
       ),
     );
@@ -150,7 +152,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         return;
       }
       if (!mechanic &&
-          ['bid_received', 'bid_expired', 'bid_withdrawn', 'job_cancelled', 'job_expired'].contains(item.type)) {
+          [
+            'bid_received',
+            'bid_expired',
+            'bid_withdrawn',
+            'job_cancelled',
+            'job_expired'
+          ].contains(item.type)) {
         final response = await ApiService.instance.dio.get('/jobs/$jobId');
         final job = objectMap(objectMap(response.data)['data']);
         if (!current()) return;
@@ -252,6 +260,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           child: RefreshIndicator(
             onRefresh: state.refresh,
             child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: items.length + 1,
               itemBuilder: (context, index) {
@@ -271,39 +280,41 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     ));
                   }
                   if (items.isEmpty && !state.loading) {
-                    return const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: Text('No notifications yet.')),
-                    );
+                    return const ScreenNotice(
+                        icon: Icons.notifications_none_rounded,
+                        message: 'No notifications yet.');
                   }
                   return const SizedBox.shrink();
                 }
                 final item = items[index];
-                return ListTile(
-                  key: ValueKey(item.id),
-                  tileColor: item.unread
-                      ? colors.primary.withValues(alpha: .09)
-                      : null,
-                  leading: Icon(_icon(item.type),
-                      color: item.unread
-                          ? colors.primary
-                          : colors.onSurfaceVariant),
-                  title: Text(item.title,
-                      style: TextStyle(
-                        fontWeight:
-                            item.unread ? FontWeight.bold : FontWeight.normal,
-                      )),
-                  subtitle: Text(
-                      '${item.message}\n${DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal())}'),
-                  isThreeLine: true,
-                  trailing: item.unread
-                      ? Icon(Icons.circle,
-                          size: 9,
-                          color: colors.primary,
-                          semanticLabel: 'Unread')
-                      : null,
-                  onTap: _opening ? null : () => _open(item),
-                );
+                return Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      key: ValueKey(item.id),
+                      tileColor: item.unread
+                          ? colors.primary.withValues(alpha: .09)
+                          : null,
+                      leading: IconTile(_icon(item.type),
+                          tint: item.unread
+                              ? colors.primary
+                              : colors.onSurfaceVariant),
+                      title: Text(item.title,
+                          style: TextStyle(
+                            fontWeight: item.unread
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          )),
+                      subtitle: Text(
+                          '${item.message}\n${DateFormat.yMMMd().add_jm().format(item.createdAt.toLocal())}'),
+                      isThreeLine: true,
+                      trailing: item.unread
+                          ? Icon(Icons.circle,
+                              size: 9,
+                              color: colors.primary,
+                              semanticLabel: 'Unread')
+                          : null,
+                      onTap: _opening ? null : () => _open(item),
+                    ));
               },
             ),
           ),

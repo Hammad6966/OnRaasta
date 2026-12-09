@@ -1,6 +1,7 @@
 # OnRaasta text diagnosis
 
 See [ColCar image diagnosis](IMAGE_DIAGNOSIS.md) for the separate local-development photo workflow.
+See [AI optimization and deployment](../docs/AI_OPTIMIZATION_AND_DEPLOYMENT.md) for the Northflank resource gate, pinned artifacts and Windows A/B results.
 
 ## Indicative repair costs and bid recommendations
 
@@ -59,6 +60,7 @@ From the repository root in PowerShell with Python 3.11 or 3.12:
 
 ```powershell
 python ai-service/extract_diagnosis_model.py ml-training/artifacts/onraasta-fault-model.zip
+python ai-service/model_artifacts.py ai-service/model-artifacts --variant int8
 python -m venv ai-service/.venv
 & ai-service/.venv/Scripts/python.exe -m pip install -r ai-service/requirements.txt
 $env:INTERNAL_API_KEY = python -c "import secrets; print(secrets.token_hex(32))"
@@ -80,10 +82,12 @@ ai-service/model-artifacts/
 |---|---|---|
 | `ONRAASTA_DIAGNOSIS_MODEL_DIR` | `ai-service/model-artifacts` beside the service code | Directory containing the selected package |
 | `ONRAASTA_DIAGNOSIS_VARIANT` | `int8` | Provisional low-memory candidate. Set `fp32` for the reference |
+| `ONRAASTA_DIAGNOSIS_PROFILE` | `low-memory` for INT8, `reference` for FP32 | Low-memory disables the ONNX CPU arena and memory pattern. Both use the same graph optimizations and scoring policy. |
 | `ONRAASTA_DIAGNOSIS_THREADS` | `1` | ONNX intra-op threads, 1–16 |
 | `ONRAASTA_DIAGNOSIS_CONCURRENCY` | `1` | Maximum simultaneous predictions per process, 1–8 |
+| `TOKENIZERS_PARALLELISM` | `false` | Keep tokenizer work within the CPU budget. |
 
-Restart the service after changing settings or replacing artifacts. Saturation returns HTTP 503 with `Retry-After: 1`; requests do not queue for inference. Missing or invalid model files and inference failures return HTTP 503 for valid diagnosis input. A malformed, blank or over-2,000-character description returns HTTP 422. Bodies above 32 KiB return HTTP 413. `GET /health` checks process liveness and remains HTTP 200 without a model. `GET /ready` reports whether the selected model passed startup loading and warm-up, returning HTTP 503 when unavailable. Recommendation requests remain independent of model availability.
+Restart the service after changing settings or replacing artifacts. The checked-in manifest pins the SHA-256 of each released file. Saturation returns HTTP 503 with `Retry-After: 1`, without queueing inference. The slot stays occupied if its requesting task cancels before native inference finishes. Missing or invalid model files and inference failures return HTTP 503 for valid diagnosis input. A malformed, blank or over-2,000-character description returns HTTP 422. Bodies above 32 KiB return HTTP 413. `GET /health` checks process liveness and remains HTTP 200 without a model. `GET /ready` reports whether the selected model passed startup loading and warm-up, returning HTTP 503 when unavailable. Estimate and recommendation requests remain independent of model availability.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/ready
@@ -113,7 +117,7 @@ Both variants had **zero suspension recall** on the synthetic held-out test set.
 
 ## Verification and future deployment
 
-To run the focused API and local measurement suite from the repository root, install `httpx==0.27.2` and `psutil==7.0.0` into the local verification environment in addition to the service requirements. Benchmark runs are separate fresh processes with 100 warmed, sequential, batch-one in-process HTTP requests. Their latency includes FastAPI routing and serialization.
+To run the focused API and local measurement suite from the repository root, install `httpx==0.27.2` and `psutil==7.0.0` into the local verification environment in addition to the service requirements. Each benchmark is a fresh process with 100 warmed batch-one in-process HTTP requests by default, plus separate long requests and a concurrency burst. Latency includes FastAPI routing and serialization.
 
 ```powershell
 $env:PYTHONPATH = 'ai-service'
@@ -127,7 +131,7 @@ $env:ONRAASTA_DIAGNOSIS_VARIANT = 'fp32'
 & ai-service/.venv/Scripts/python.exe ai-service/tests/benchmark_diagnosis.py
 ```
 
-The opt-in Dockerfile uses Python 3.12, one Uvicorn worker and a non-root user. Build with `ai-service/` as the Docker context. The build excludes models and training dependencies. For eventual use on the existing Northflank service, provide the reviewed model package through an approved read-only artifact path readable by the runtime user and set `ONRAASTA_DIAGNOSIS_MODEL_DIR` accordingly. Keep one worker and start with one inference and one CPU thread. Check cold start, peak memory including startup, CPU, request limits and restarts against the existing free allocation before changing the live service. Use `/health` for process liveness and monitor `/ready` for text diagnosis. Coordinate Node and Flutter releases for the additive manual-category field. The container and Northflank configuration have not been deployed or verified against the hosted budget. [ONNX Runtime thread settings](https://onnxruntime.ai/docs/performance/tune-performance/threading.html)
+The Dockerfile uses Python 3.12, one Uvicorn worker and a non-root user. It builds with `ai-service/` as the context. The local-development target excludes models, and the optional NLP bundle target includes only the four verified INT8 files. The runtime contains no training dependencies. Use `/health` for process liveness and monitor `/ready` for text diagnosis. Northflank compatibility remains pending Linux cgroup testing. [Packaging and the constrained verification steps](../docs/AI_OPTIMIZATION_AND_DEPLOYMENT.md)
 
 ### Local Windows CPU measurement
 

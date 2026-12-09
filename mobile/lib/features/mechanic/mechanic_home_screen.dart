@@ -9,6 +9,9 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/home_tab_scaffold.dart';
+import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/screen_section.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../models/job_request.dart';
 export '../../models/job_request.dart' show JobRequest;
 import '../../providers/mechanic_presence_controller.dart';
@@ -121,7 +124,8 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
       if (mounted) _presence.invalidateOpportunity(jobId);
     } on SocketFailure catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
         if (error.status == 409) _presence.refreshRequests();
       }
     }
@@ -180,308 +184,216 @@ class _MechanicHomeScreenState extends State<MechanicHomeScreen>
       infoWindow: const InfoWindow(title: 'You'),
     );
 
-    return SizedBox(
-      height: 280,
-      child: Stack(
-        children: [
-          // Map
-          GoogleMap(
-            initialCameraPosition: CameraPosition(target: center, zoom: 14),
-            markers: _currentLocation == null ? {} : {marker},
-            myLocationEnabled: false,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            mapToolbarEnabled: false,
-            compassEnabled: false,
-            onMapCreated: (c) async {
-              _mapController = c;
-              await c.setMapStyle(_darkMapStyle);
-              if (_currentLocation != null) {
-                c.animateCamera(
-                    CameraUpdate.newLatLngZoom(_currentLocation!, 14));
-              }
-            },
-          ),
-
-          // Top-left: online status pill
-          Positioned(
-            top: 12,
-            left: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xD9050A14),
-                border:
-                    Border.all(color: AppColors.darkSuccess.withOpacity(0.3)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppColors.darkSuccess,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Text(
-                    'Online · Islamabad',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontFamily: 'DM Sans',
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Top-right: notification icon
-          const Positioned(
-            top: 12,
-            right: 16,
-            child: NotificationBell(),
-          ),
-
-          // Bottom-left: active requests count
-          Positioned(
-            bottom: 10,
-            left: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xD9050A14),
-                border: Border.all(color: AppColors.darkBorder),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '${_jobs.length} active requests nearby',
-                style: const TextStyle(
-                  color: AppColors.darkAccent,
-                  fontFamily: 'DM Sans',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        ],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(UiMetrics.radius),
+      child: SizedBox(
+        height: 190,
+        child: GoogleMap(
+          initialCameraPosition: CameraPosition(target: center, zoom: 14),
+          markers: _currentLocation == null ? {} : {marker},
+          myLocationEnabled: false,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          mapToolbarEnabled: false,
+          compassEnabled: false,
+          style: Theme.of(context).brightness == Brightness.dark
+              ? _darkMapStyle
+              : null,
+          onMapCreated: (controller) {
+            _mapController = controller;
+            if (_currentLocation case final location?) {
+              controller
+                  .animateCamera(CameraUpdate.newLatLngZoom(location, 14));
+            }
+          },
+        ),
       ),
     );
   }
-
-  // ── Online bar ────────────────────────────────────────────────────────────────
 
   Widget _buildOnlineBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.darkSuccess.withOpacity(0.08),
-          border: Border.all(color: AppColors.darkSuccess.withOpacity(0.2)),
-          borderRadius: BorderRadius.circular(14),
+    final theme = Theme.of(context);
+    final tint = _isOnline
+        ? (theme.brightness == Brightness.dark
+            ? AppColors.darkSuccess
+            : AppColors.lightSuccess)
+        : theme.colorScheme.onSurfaceVariant;
+    final canToggle =
+        !_presence.busy && !_presence.loadingProfile && _presence.approved;
+    return OnRaastaCard(
+      child: Row(children: [
+        IconTile(
+            _isOnline
+                ? Icons.cell_tower_rounded
+                : Icons.power_settings_new_rounded,
+            tint: tint),
+        const SizedBox(width: 12),
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_isOnline ? "You're Online" : "You're Offline",
+              style: theme.textTheme.titleMedium),
+          const SizedBox(height: 3),
+          Text(
+              _presence.loadingProfile
+                  ? 'Checking mechanic profile…'
+                  : _isOnline
+                      ? 'Receiving job requests'
+                      : _presence.approved
+                          ? 'Go online to receive jobs'
+                          : 'Approval required to go online',
+              style: theme.textTheme.bodySmall),
+        ])),
+        Semantics(
+          label: 'Available for requests',
+          child: Switch(
+              value: _isOnline,
+              onChanged: canToggle ? (_) => _toggleOnline() : null),
         ),
-        child: Row(
-          children: [
-            // Status text
-            Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: const BoxDecoration(
-                    color: AppColors.darkSuccess,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _isOnline ? "You're Online" : "You're Offline",
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: 'DM Sans',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      _isOnline
-                          ? 'Receiving job requests'
-                          : 'Go online to receive jobs',
-                      style: const TextStyle(
-                        color: AppColors.darkTextSecondary,
-                        fontFamily: 'DM Sans',
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const Spacer(),
-            // Toggle
-            GestureDetector(
-              onTap: _presence.busy ||
-                      _presence.loadingProfile ||
-                      !_presence.approved
-                  ? null
-                  : _toggleOnline,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                width: 52,
-                height: 28,
-                decoration: BoxDecoration(
-                  color:
-                      _isOnline ? AppColors.darkSuccess : AppColors.darkBorder,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Stack(
-                  children: [
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeInOut,
-                      left: _isOnline ? 26.0 : 2.0,
-                      top: 2,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      ]),
     );
   }
-
-  // ── Build ─────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final busy =
+        _presence.busy || _presence.loadingProfile || _presence.feedLoading;
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Top bar ──────────────────────────────────────────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 4, 8),
-              child: Row(
-                children: [
-                  const Text(
-                    'OnRaasta',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontFamily: 'Syne',
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (_mechanicName.isNotEmpty)
-                    Text(
-                      _mechanicName,
-                      style: const TextStyle(
-                        color: AppColors.darkTextSecondary,
-                        fontFamily: 'DM Sans',
-                        fontSize: 13,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
+            child: CustomScrollView(slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                sliver: SliverToBoxAdapter(
+                    child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      const IconTile(Icons.handyman_outlined),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: Text.rich(
+                              TextSpan(text: 'On', children: [
+                                TextSpan(
+                                    text: 'Raasta',
+                                    style: TextStyle(
+                                        color: theme.colorScheme.secondary)),
+                              ]),
+                              style: theme.textTheme.titleLarge)),
+                      const NotificationBell(),
+                      IconButton(
+                        tooltip: 'Sign out',
+                        onPressed: () async {
+                          await AuthService.instance.logout();
+                          if (context.mounted) context.go('/splash');
+                        },
+                        icon: const Icon(Icons.logout_rounded),
                       ),
-                    ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: () async {
-                      await AuthService.instance.logout();
-                      if (!context.mounted) return;
-                      context.go('/splash');
-                    },
-                    icon: const Icon(Icons.logout_rounded,
-                        color: AppColors.darkTextSecondary, size: 22),
-                    padding: const EdgeInsets.all(8),
-                    constraints: const BoxConstraints(),
-                  ),
-                ],
+                    ]),
+                    const SizedBox(height: UiMetrics.section),
+                    Semantics(
+                        header: true,
+                        child: Text(
+                            _mechanicName.isEmpty
+                                ? 'Mechanic dashboard'
+                                : 'Welcome, $_mechanicName',
+                            style: theme.textTheme.headlineMedium)),
+                    if (_presence.completedJobs case final count?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('$count completed jobs',
+                            style: theme.textTheme.bodySmall),
+                      ),
+                    const SizedBox(height: 14),
+                    _buildOnlineBar(),
+                    const SizedBox(height: 12),
+                    AssignmentPanel(
+                        controller: _assignments,
+                        onOpen: _openAssignment,
+                        margin: EdgeInsets.zero),
+                    if (busy)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: LinearProgressIndicator(
+                            semanticsLabel: 'Updating mechanic dashboard'),
+                      ),
+                    if ((_presence.error ?? _presence.feedError)
+                        case final error?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: ScreenNotice(
+                            icon: Icons.error_outline,
+                            message: error,
+                            error: true),
+                      ),
+                    const SizedBox(height: UiMetrics.section),
+                    SectionHeading('Incoming requests',
+                        action: IconButton(
+                          tooltip: _presence.online
+                              ? 'Refresh requests'
+                              : 'Refresh approval',
+                          onPressed: _presence.busy
+                              ? null
+                              : _presence.online
+                                  ? _presence.refreshRequests
+                                  : _presence.initialize,
+                          icon: const Icon(Icons.refresh_rounded),
+                        )),
+                  ],
+                )),
               ),
-            ),
-
-            // ── Map ──────────────────────────────────────────────────────────
-            if (_presence.completedJobs != null)
-              Padding(
+              if (_jobs.isEmpty && !busy)
+                SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text('${_presence.completedJobs} completed jobs',
-                      style: const TextStyle(
-                          color: AppColors.darkTextSecondary, fontSize: 11))),
-            _buildMap(),
-
-            // ── Online bar ───────────────────────────────────────────────────
-            AssignmentPanel(controller: _assignments, onOpen: _openAssignment),
-            _buildOnlineBar(),
-            if (_presence.busy ||
-                _presence.loadingProfile ||
-                _presence.feedLoading)
-              const LinearProgressIndicator(),
-            if (_presence.error != null || _presence.feedError != null)
-              Padding(
+                  sliver: SliverToBoxAdapter(
+                      child: OnRaastaCard(
+                          child: _EmptyState(isOnline: _isOnline))),
+                )
+              else
+                SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(_presence.error ?? _presence.feedError!,
-                      style: const TextStyle(color: AppColors.darkError))),
-            TextButton(
-                onPressed: _presence.busy
-                    ? null
-                    : _presence.online
-                        ? _presence.refreshRequests
-                        : _presence.initialize,
-                child: Text(_presence.online
-                    ? 'Refresh requests'
-                    : 'Refresh approval')),
-
-            const SizedBox(height: 12),
-
-            // ── Job feed ──────────────────────────────────────────────────────
-            Expanded(
-              child: _jobs.isEmpty
-                  ? _EmptyState(isOnline: _isOnline)
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: _jobs.length,
-                      itemBuilder: (_, i) => _JobCard(
-                        job: _jobs[i],
-                        onDecline: () => _declineRequest(_jobs[i].jobId),
-                        onView: () => context.push(
-                          '/new-request-detail',
-                          extra: _jobs[i].toJson(),
-                        ),
-                        onActiveJob: () => context.push(
-                          '/submit-bid',
-                          extra: _jobs[i].toJson(),
-                        ),
-                      ),
-                    ),
-            ),
-          ],
+                  sliver: SliverList.builder(
+                    itemCount: _jobs.length,
+                    itemBuilder: (_, index) {
+                      final job = _jobs[index];
+                      return _JobCard(
+                        job: job,
+                        onDecline: () => _declineRequest(job.jobId),
+                        onView: () => context.push('/new-request-detail',
+                            extra: job.toJson()),
+                        onActiveJob: () =>
+                            context.push('/submit-bid', extra: job.toJson()),
+                      );
+                    },
+                  ),
+                ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
+                sliver: SliverToBoxAdapter(
+                    child: OnRaastaCard(
+                        child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SectionHeading('Service area map',
+                        description: _currentLocation == null
+                            ? 'Current location unavailable'
+                            : 'Shows your current location'),
+                    const SizedBox(height: 10),
+                    _buildMap(),
+                  ],
+                ))),
+              ),
+            ]),
+          ),
         ),
       ),
     );
   }
 }
-
-// ── Job card ──────────────────────────────────────────────────────────────────
 
 class _JobCard extends StatelessWidget {
   final JobRequest job;
@@ -819,13 +731,14 @@ class MechanicHomeWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const HomeTabScaffold(
-      backgroundColor: AppColors.darkBg,
+    final theme = Theme.of(context);
+    return HomeTabScaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       pages: _pages,
-      navigationColor: const Color(0xFF0F2040),
-      selectedColor: AppColors.darkAccent,
-      unselectedColor: const Color(0xFF94A3B8),
-      items: [
+      navigationColor: theme.colorScheme.surface,
+      selectedColor: theme.colorScheme.primary,
+      unselectedColor: theme.colorScheme.onSurfaceVariant,
+      items: const [
         BottomNavigationBarItem(
           icon: Icon(Icons.home_rounded),
           label: 'Home',

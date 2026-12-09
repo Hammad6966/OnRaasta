@@ -130,7 +130,7 @@ export default function SosPage() {
     <div className="mx-auto max-w-6xl space-y-5 text-slate-100">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">SOS Alerts</h1>
+          <h1 className="admin-page-title break-words">SOS Alerts</h1>
           <p className="mt-1 text-sm text-slate-400">
             Review alerts recorded by OnRaasta. Public emergency dispatch is handled separately.
           </p>
@@ -140,7 +140,7 @@ export default function SosPage() {
       <div className="flex flex-wrap gap-3">
         <select aria-label="Filter SOS status" value={status}
           onChange={event => { setRows([]); setLoading(true); setStatus(event.target.value as AlertStatus | 'all'); }}
-          className="rounded-lg border border-slate-700 bg-[#0F2040] px-3 py-2">
+          className="rounded-lg border border-slate-700 bg-brand-surface px-3 py-2">
           <option value="active">Active</option><option value="all">All alerts</option>
           <option value="resolved">Resolved</option><option value="cancelled">Cancelled</option>
         </select>
@@ -154,7 +154,7 @@ export default function SosPage() {
         {rows.map(alert => {
           const maps = locationUrl(alert);
           return (
-            <article key={alert._id} className="rounded-xl border border-[#1E3A5F] bg-[#0F2040] p-4">
+            <article key={alert._id} className="rounded-xl border border-brand-border bg-brand-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-semibold">{alert.driver?.name || 'Driver account unavailable'}</h2>
@@ -178,7 +178,7 @@ export default function SosPage() {
         className="rounded-lg border border-slate-600 px-4 py-2">Load older alerts</button>}
       {opening && <p role="status">Loading alert details…</p>}
       {detailError && <p role="alert" className="text-red-300">{detailError}</p>}
-      {selected && <section className="space-y-3 rounded-xl border border-[#1E3A5F] bg-[#0F2040] p-5">
+      {selected && <section className="space-y-3 rounded-xl border border-brand-border bg-brand-surface p-5">
         <div className="flex justify-between">
           <h2 className="font-semibold">SOS details</h2>
           <button onClick={() => { detailRequest.current?.abort(); setOpening(false); setSelected(null); setDetailError(''); }}
@@ -200,7 +200,7 @@ export default function SosPage() {
           className="space-y-3">
           <label className="block">Resolution reason
             <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={500} required
-              className="mt-2 block w-full rounded-lg border border-slate-600 bg-[#050A14] p-3" />
+              className="mt-2 block w-full rounded-lg border border-slate-600 bg-brand-bg p-3" />
           </label>
           <button disabled={resolving || reason.trim().length < 3}
             className="rounded-lg bg-blue-700 px-4 py-2 disabled:opacity-50">

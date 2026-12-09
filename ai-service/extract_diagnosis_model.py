@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
-from diagnosis_model import DEFAULT_DIR, MODEL_FILES
+from model_artifacts import DEFAULT_DIR, MODEL_FILES
 
 MAX_BYTES = {
     "labels.json": 8192, "metadata.json": 65536, "tokenizer.json": 8 * 1024**2,

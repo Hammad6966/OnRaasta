@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/screen_section.dart';
 
 import '../../models/bid_model.dart';
 import '../../models/history_models.dart';
@@ -196,19 +197,20 @@ class _JobDisputeScreenState extends State<JobDisputeScreen>
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            if (_loading) const LinearProgressIndicator(),
+            if (_loading)
+              const LinearProgressIndicator(semanticsLabel: 'Loading dispute'),
             if (_error != null) ...[
-              Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ScreenNotice(
+                  icon: Icons.error_outline, message: _error!, error: true),
               if (_current && !_submitting)
                 TextButton(
                     onPressed: _reload, child: const Text('Refresh and retry')),
             ],
             if (dispute != null) ...[
-              ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(status),
-                  subtitle: Text('Filed ${historyDate(dispute['createdAt'])}')),
+              SectionHeading(status,
+                  description: 'Filed ${historyDate(dispute['createdAt'])}',
+                  action: const IconTile(Icons.gavel_outlined)),
+              const SizedBox(height: 12),
               Text(dispute['reason'] as String? ?? '',
                   style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
@@ -255,7 +257,9 @@ class _JobDisputeScreenState extends State<JobDisputeScreen>
                     ]),
               ),
             ] else if (!_loading && _error == null)
-              const Text('No dispute has been filed for this job.'),
+              const ScreenNotice(
+                  icon: Icons.gavel_outlined,
+                  message: 'No dispute has been filed for this job.'),
           ],
         ),
       ),

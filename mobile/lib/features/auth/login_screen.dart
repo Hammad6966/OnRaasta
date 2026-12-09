@@ -5,9 +5,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/screen_section.dart';
 import '../../core/widgets/onraasta_button.dart';
 import '../../core/widgets/onraasta_input.dart';
 
@@ -60,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(message, style: GoogleFonts.dmSans()),
+          content: Text(message),
           backgroundColor: AppColors.darkError,
           behavior: SnackBarBehavior.floating,
         ),
@@ -108,232 +108,132 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
+      appBar: AppBar(leading: BackButton(onPressed: () {
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/splash');
+        }
+      })),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 16),
-
-                // Back button
-                GestureDetector(
-                  onTap: () => context.pop(),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.darkSurface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.darkBorder),
-                    ),
-                    child: const Icon(Icons.arrow_back,
-                        color: Colors.white, size: 20),
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                Text(
-                  'Welcome back 👋',
-                  style: GoogleFonts.syne(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.darkTextPrimary,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                Text(
-                  'Sign in to continue',
-                  style: GoogleFonts.dmSans(
-                    fontSize: 14,
-                    color: AppColors.darkTextSecondary,
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                // ── Phone ──────────────────────────────────────────────────────
-
-                _LoginPhoneField(controller: _phoneController),
-
-                const SizedBox(height: 16),
-
-                // ── Password ───────────────────────────────────────────────────
-
-                OnRaastaInput(
-                  controller: _passwordController,
-                  label: 'PASSWORD',
-                  hint: '••••••••',
-                  prefixIcon: const Icon(
-                    Icons.lock_outline,
-                    color: AppColors.darkTextSecondary,
-                    size: 20,
-                  ),
-                  obscureText: _obscurePassword,
-                  suffixIcon: GestureDetector(
-                    onTap: () =>
-                        setState(() => _obscurePassword = !_obscurePassword),
-                    child: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: AppColors.darkTextSecondary,
-                      size: 20,
-                    ),
-                  ),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Password is required';
-                    return null;
-                  },
-                ),
-
-                const SizedBox(height: 8),
-
-                // Forgot password
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: GestureDetector(
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text(
-                              'Password reset is unavailable. Phone verification can be resumed with your registration password.')),
-                    ),
-                    child: Text(
-                      'Forgot password?',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 13,
-                        color: AppColors.darkPrimary,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AutofillGroup(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        const IconTile(Icons.directions_car_rounded),
+                        const SizedBox(width: 12),
+                        Flexible(
+                            child: Text.rich(
+                                TextSpan(text: 'On', children: [
+                                  TextSpan(
+                                      text: 'Raasta',
+                                      style: TextStyle(
+                                          color: theme.colorScheme.secondary)),
+                                ]),
+                                style: theme.textTheme.titleLarge)),
+                      ]),
+                      const SizedBox(height: 28),
+                      Semantics(
+                          header: true,
+                          child: Text('Welcome back',
+                              style: theme.textTheme.headlineLarge)),
+                      const SizedBox(height: 6),
+                      Text('Sign in to your OnRaasta account.',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant)),
+                      const SizedBox(height: 24),
+                      TextFormField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        autofillHints: const [
+                          AutofillHints.telephoneNumberNational
+                        ],
+                        textInputAction: TextInputAction.next,
+                        maxLength: 10,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly
+                        ],
+                        decoration: const InputDecoration(
+                            labelText: 'Phone number',
+                            prefixText: '+92  ',
+                            hintText: '3001234567',
+                            counterText: ''),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Phone is required';
+                          }
+                          if (value.length != 10) {
+                            return 'Must be exactly 10 digits';
+                          }
+                          return null;
+                        },
                       ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                OnRaastaButton(
-                  label: 'Sign In →',
-                  isLoading: _isLoading,
-                  onPressed: _handleLogin,
-                ),
-
-                const SizedBox(height: 24),
-
-                // Sign up link
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      "Don't have an account? ",
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        color: AppColors.darkTextSecondary,
+                      const SizedBox(height: 14),
+                      OnRaastaInput(
+                        controller: _passwordController,
+                        label: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        obscureText: _obscurePassword,
+                        suffixIcon: IconButton(
+                          tooltip: _obscurePassword
+                              ? 'Show password'
+                              : 'Hide password',
+                          onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword),
+                          icon: Icon(_obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                        ),
+                        validator: (v) => v == null || v.isEmpty
+                            ? 'Password is required'
+                            : null,
                       ),
-                    ),
-                    GestureDetector(
-                      onTap: () => context.push('/role-selection'),
-                      child: Text(
-                        'Sign Up',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 14,
-                          color: AppColors.darkPrimary,
-                          fontWeight: FontWeight.w600,
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          onPressed: () => ScaffoldMessenger.of(context)
+                              .showSnackBar(const SnackBar(
+                            content: Text(
+                                'Password reset is unavailable. Phone verification can be resumed with your registration password.'),
+                          )),
+                          child: const Text('Forgot password?'),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      OnRaastaButton(
+                          label: 'Sign In →',
+                          isLoading: _isLoading,
+                          onPressed: _handleLogin),
+                      const SizedBox(height: 12),
+                      Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            const Text("Don't have an account?"),
+                            TextButton(
+                                onPressed: () =>
+                                    context.push('/role-selection'),
+                                child: const Text('Sign Up')),
+                          ]),
+                    ],
+                  ),
                 ),
-
-                const SizedBox(height: 32),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-// ── Phone field widget (prefix +92 + digit-only input) ─────────────────────────
-
-class _LoginPhoneField extends StatelessWidget {
-  final TextEditingController controller;
-
-  const _LoginPhoneField({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'PHONE NUMBER',
-          style: GoogleFonts.dmSans(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: AppColors.darkTextSecondary,
-            letterSpacing: 0.8,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // +92 prefix
-            Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: AppColors.darkSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.darkBorder),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '+92',
-                style: GoogleFonts.dmSans(
-                  fontSize: 14,
-                  color: AppColors.darkTextSecondary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            // Number input
-            Expanded(
-              child: TextFormField(
-                controller: controller,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                style: GoogleFonts.dmSans(
-                  color: AppColors.darkTextPrimary,
-                  fontSize: 14,
-                ),
-                decoration: InputDecoration(
-                  hintText: '3001234567',
-                  hintStyle: GoogleFonts.dmSans(
-                    color: const Color(0xFF4B6280),
-                    fontSize: 14,
-                  ),
-                  counterText: '',
-                ),
-                validator: (v) {
-                  if (v == null || v.isEmpty) return 'Phone is required';
-                  if (v.length != 10) return 'Must be exactly 10 digits';
-                  return null;
-                },
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

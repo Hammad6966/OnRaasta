@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -13,7 +14,11 @@ import '../../services/profile_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/breakdown_voice_input.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/screen_section.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../services/ai_service.dart';
+import '../../services/android_image_diagnosis.dart';
 import '../../services/api_service.dart';
 import '../../services/breakdown_speech_service.dart';
 import '../../services/job_files_service.dart';
@@ -128,6 +133,12 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   bool _photoSuggestsFlat = false;
   List<String>? _photoFindings;
   String? _photoError;
+  final _devicePhotos = AndroidImageDiagnosis();
+  final _photoBoxes = <String, List<LocalTyreFinding>>{};
+  bool _modelInstalled = false;
+  bool _installingModel = false;
+  bool get _useDevicePhotos =>
+      widget.aiService == null && AndroidImageDiagnosis.supported;
 
   bool _isSubmitting = false;
   bool _sending = false;
@@ -145,6 +156,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
   void initState() {
     super.initState();
     _getLocation();
+    if (_useDevicePhotos) unawaited(_readModelStatus());
     _descController.addListener(_onDescChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -293,8 +305,11 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
     _diagnosisText = text;
     _debounce?.cancel();
     _diagnosisRequest?.cancel();
-    if (_aiDiagnosis != null || _diagnosisUnavailable) {
+    if (_aiDiagnosis != null ||
+        _diagnosisUnavailable ||
+        _diagnosisRequest != null) {
       setState(() {
+        _diagnosisRequest = null;
         _aiDiagnosis = null;
         _suggestionConfirmed = false;
         _diagnosisUnavailable = false;
@@ -308,7 +323,8 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
   Future<void> _diagnoseText(String text) async {
     if (!mounted || text != _diagnosisText) return;
-    final request = _diagnosisRequest = CancelToken();
+    final request = CancelToken();
+    setState(() => _diagnosisRequest = request);
     bool isCurrent() =>
         mounted && !request.isCancelled && text == _diagnosisText;
     try {
@@ -321,7 +337,9 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
     } catch (_) {
       if (isCurrent()) setState(() => _diagnosisUnavailable = true);
     } finally {
-      if (identical(_diagnosisRequest, request)) _diagnosisRequest = null;
+      if (mounted && identical(_diagnosisRequest, request)) {
+        setState(() => _diagnosisRequest = null);
+      }
     }
   }
 
@@ -375,7 +393,41 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
   // ── Photos ───────────────────────────────────────────────────────────────────
 
-  Future<void> _pickPhoto(int index) async {
+  Future<void> _readModelStatus() async {
+    try {
+      final installed = await _devicePhotos.isInstalled();
+      if (mounted) setState(() => _modelInstalled = installed);
+    } on PlatformException {
+      // Attachments remain usable even when image analysis is unavailable.
+    } on MissingPluginException {
+      // Platform channel is available only in the Android application.
+    }
+  }
+
+  Future<void> _importImageModel() async {
+    if (_installingModel || _photoRequest != null || _isSubmitting) return;
+    setState(() {
+      _installingModel = true;
+      _photoError = null;
+    });
+    try {
+      final installed = await _devicePhotos.install();
+      if (mounted && installed) setState(() => _modelInstalled = true);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() =>
+            _photoError = error.message ?? 'Could not import the image model.');
+      }
+    } catch (_) {
+      if (mounted)
+        setState(() => _photoError = 'Could not import the image model.');
+    } finally {
+      if (mounted) setState(() => _installingModel = false);
+    }
+  }
+
+  Future<void> _pickPhoto(int index,
+      {ImageSource source = ImageSource.gallery}) async {
     if (_isSubmitting || _pickingPhoto) return;
     _pickingPhoto = true;
     try {
@@ -384,7 +436,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         file = await pick();
       } else {
         final image = await ImagePicker().pickImage(
-          source: ImageSource.gallery,
+          source: source,
           maxWidth: 2048,
           maxHeight: 2048,
           imageQuality: 85,
@@ -415,6 +467,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       _photoConfirmed = false;
       _photoSuggestsFlat = false;
       _photoFindings = null;
+      _photoBoxes.clear();
       _photoError = null;
     });
   }
@@ -427,10 +480,29 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
       _photoRequest = request;
       _photoError = null;
       _photoFindings = null;
+      _photoBoxes.clear();
       _photoConfirmed = false;
       _photoSuggestsFlat = false;
     });
     try {
+      if (_useDevicePhotos) {
+        final boxes = <String, List<LocalTyreFinding>>{};
+        final findings = <String>[];
+        for (final (index, photo) in photos.indexed) {
+          final detections = await _devicePhotos.analyze(photo);
+          if (!mounted || request.isCancelled) return;
+          if (detections.isEmpty) continue;
+          boxes[photo.path] = detections;
+          final score = (100 * detections.first.confidence).toStringAsFixed(1);
+          findings.add('Photo ${index + 1} · Flat tyre · $score% model score');
+        }
+        setState(() {
+          _photoBoxes.addAll(boxes);
+          _photoFindings = findings;
+          _photoSuggestsFlat = boxes.isNotEmpty;
+        });
+        return;
+      }
       final result = await (widget.aiService ?? AiService.instance)
           .diagnosePhotos(photos, cancelToken: request);
       final detections = (result['detections'] as List).cast<Map>();
@@ -447,10 +519,31 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
             index >= photos.length) {
           throw const FormatException('Invalid image finding');
         }
-        sawFlat |= row['model'] == 'car' && label == 'tire_flat';
+        sawFlat |= (row['model'] == 'car' && label == 'tire_flat') ||
+            (row['model'] == 'pilot' && label == 'flat_tire');
         if (label != 'Good' && findings.length < 6) {
           findings.add('Photo ${index + 1} · ${label.replaceAll('_', ' ')} · '
               '${(score * 100).toStringAsFixed(0)}% model score');
+        }
+      }
+      if (result['source'] == 'flat-tyre-pilot-onnx') {
+        final outcomes = result['photo_outcomes'] as List;
+        if (outcomes.length != photos.length ||
+            outcomes.any((outcome) => !const {
+                  'flat_detected',
+                  'no_supported_fault',
+                  'uncertain'
+                }.contains(outcome))) {
+          throw const FormatException('Invalid photo outcomes');
+        }
+        for (final (index, outcome) in outcomes.indexed) {
+          if (outcome == 'no_supported_fault') {
+            findings.add('Photo ${index + 1} · No supported fault detected. '
+                'Use text diagnosis or choose a fault manually.');
+          } else if (outcome == 'uncertain') {
+            findings.add('Photo ${index + 1} · Could not identify the subject. '
+                'Try a clear vehicle or tyre photo, or use text or manual diagnosis.');
+          }
         }
       }
       if (!mounted || request.isCancelled) return;
@@ -459,6 +552,16 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
         _photoSuggestsFlat =
             result['combined_fault_class'] == 'flat_tire' && sawFlat;
       });
+    } on PlatformException catch (error) {
+      if (mounted && !request.isCancelled) {
+        setState(() {
+          if (error.code == 'missing_model' || error.code == 'wrong_model') {
+            _modelInstalled = false;
+          }
+          _photoError = error.message ??
+              'Photo analysis unavailable. Use text or manual diagnosis.';
+        });
+      }
     } catch (_) {
       if (mounted && !request.isCancelled) {
         setState(() => _photoError =
@@ -695,101 +798,62 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
     final selected = _pin;
     final mapCenter = selected ?? _islamabadFallback;
+    final photoAnalysisLocal = _useDevicePhotos ||
+        widget.aiService != null ||
+        AiService.instance.imageAnalysisIsLocal;
+    final nextPhoto = _photos.indexOf(null);
 
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
-      body: Column(
-        children: [
-          // ── Top: Map (40% screen height) ─────────────────────────────────
-          SizedBox(
-            height: screenHeight * 0.4,
-            child: GoogleMap(
-              initialCameraPosition:
-                  CameraPosition(target: mapCenter, zoom: 15),
-              myLocationEnabled: _userPosition != null,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              mapToolbarEnabled: false,
-              compassEnabled: false,
-              onTap: _isSubmitting ? null : _setPin,
-              markers: selected != null
-                  ? {
-                      Marker(
-                        markerId: const MarkerId('breakdown'),
-                        position: selected,
-                        draggable: !_isSubmitting,
-                        onDragEnd: _setPin,
-                        icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueAzure),
-                        infoWindow:
-                            const InfoWindow(title: 'Breakdown location'),
-                      ),
-                    }
-                  : {},
-              onMapCreated: (controller) {
-                _mapController = controller;
-                if (_pin != null) _centerOn(_pin!);
-              },
-            ),
-          ),
-
-          // ── Bottom: Scrollable content ────────────────────────────────────
-          Expanded(
+      appBar: AppBar(title: const Text('Report breakdown')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 16),
-
-                  // Header row
-                  Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => context.pop(),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.darkSurface,
-                            border: Border.all(color: AppColors.darkBorder),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(Icons.arrow_back,
-                              color: Colors.white, size: 20),
-                        ),
+                  const SectionHeading('Breakdown location'),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(UiMetrics.radius),
+                    child: SizedBox(
+                      height: 190,
+                      child: GoogleMap(
+                        initialCameraPosition:
+                            CameraPosition(target: mapCenter, zoom: 15),
+                        myLocationEnabled: _userPosition != null,
+                        myLocationButtonEnabled: false,
+                        zoomControlsEnabled: false,
+                        mapToolbarEnabled: false,
+                        compassEnabled: false,
+                        onTap: _isSubmitting ? null : _setPin,
+                        markers: selected != null
+                            ? {
+                                Marker(
+                                  markerId: const MarkerId('breakdown'),
+                                  position: selected,
+                                  draggable: !_isSubmitting,
+                                  onDragEnd: _setPin,
+                                  icon: BitmapDescriptor.defaultMarkerWithHue(
+                                      BitmapDescriptor.hueAzure),
+                                  infoWindow: const InfoWindow(
+                                      title: 'Breakdown location'),
+                                ),
+                              }
+                            : {},
+                        onMapCreated: (controller) {
+                          _mapController = controller;
+                          if (_pin != null) _centerOn(_pin!);
+                        },
                       ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'Report Breakdown',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontFamily: 'Syne',
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Description label
-                  const Text(
-                    'DESCRIBE THE ISSUE',
-                    style: TextStyle(
-                      color: AppColors.darkTextSecondary,
-                      fontFamily: 'DM Sans',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0.8,
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   TextButton.icon(
                       onPressed: _loadingVehicles || _isSubmitting
                           ? null
@@ -838,12 +902,16 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Address or landmark (optional)'),
                   ),
+                  const SizedBox(height: 12),
+                  const SectionHeading('Describe the issue'),
+                  const SizedBox(height: 8),
                   // Description input + mic
                   Container(
                     decoration: BoxDecoration(
-                      color: AppColors.darkSurface,
-                      border: Border.all(color: AppColors.darkBorder),
-                      borderRadius: BorderRadius.circular(14),
+                      color: Theme.of(context).colorScheme.surface,
+                      border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(UiMetrics.radius),
                     ),
                     padding: const EdgeInsets.all(12),
                     child: BreakdownVoiceInput(
@@ -855,12 +923,6 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                         enabled: !_isSubmitting,
                         maxLines: 4,
                         maxLength: _descriptionLimit,
-                        style: const TextStyle(
-                          fontFamily: 'DM Sans',
-                          fontSize: 14,
-                          color: Colors.white,
-                          height: 1.5,
-                        ),
                         decoration: const InputDecoration(
                           hintText:
                               'Describe what happened with your vehicle...',
@@ -879,7 +941,13 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
 
                   const SizedBox(height: 8),
 
-                  if (_manualFault == null && _aiDiagnosis?.canSuggest == true)
+                  if (_diagnosisRequest != null && _manualFault == null) ...[
+                    const LinearProgressIndicator(
+                        semanticsLabel: 'Checking AI suggestion'),
+                    const SizedBox(height: 8),
+                    const Text('Checking for an AI suggestion…'),
+                  ] else if (_manualFault == null &&
+                      _aiDiagnosis?.canSuggest == true)
                     _AiDiagnosisChip(
                       diagnosis: _aiDiagnosis!,
                       confirmed: _suggestionConfirmed,
@@ -892,9 +960,14 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                     )
                   else if (_diagnosisUnavailable ||
                       _aiDiagnosis?.canSuggest == false)
-                    Text(_diagnosisUnavailable
-                        ? 'AI suggestion unavailable. You can still report the issue.'
-                        : 'Could not determine a likely fault.'),
+                    ScreenNotice(
+                      icon: _diagnosisUnavailable
+                          ? Icons.cloud_off_outlined
+                          : Icons.help_outline,
+                      message: _diagnosisUnavailable
+                          ? 'AI suggestion unavailable. You can still report the issue.'
+                          : 'Could not determine a likely fault. You can choose one manually.',
+                    ),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
@@ -948,7 +1021,16 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                             child: photo != null
                                 ? _FilledPhotoSlot(
                                     file: photo,
+                                    findings:
+                                        _photoBoxes[photo.path] ?? const [],
                                     onRemove: () => _changePhoto(index, null),
+                                    onRetake: !_useDevicePhotos || _isSubmitting
+                                        ? null
+                                        : () => _pickPhoto(index,
+                                            source: ImageSource.camera),
+                                    onReplace: _isSubmitting
+                                        ? null
+                                        : () => _pickPhoto(index),
                                   )
                                 : _EmptyPhotoSlot(
                                     onTap: () => _pickPhoto(index),
@@ -960,24 +1042,77 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
                   ),
                   const Text(
                       'Photos are visible to you, your assigned mechanic, and authorized Admins for up to 14 days. Photo analysis is separate.'),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: _isSubmitting ||
-                              _photoRequest != null ||
-                              !_photos.any((photo) => photo != null)
-                          ? null
-                          : _analyzePhotos,
-                      child: Text(_photoRequest == null
-                          ? 'Analyze photos'
-                          : 'Analyzing photos…'),
+                  if (_useDevicePhotos)
+                    Wrap(
+                      children: [
+                        TextButton.icon(
+                          onPressed: _isSubmitting || nextPhoto < 0
+                              ? null
+                              : () => _pickPhoto(nextPhoto,
+                                  source: ImageSource.camera),
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text('Take Photo'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _isSubmitting || nextPhoto < 0
+                              ? null
+                              : () => _pickPhoto(nextPhoto),
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Select Image'),
+                        ),
+                      ],
                     ),
-                  ),
-                  if (_photoError case final error?) Text(error),
+                  if (_useDevicePhotos && !_modelInstalled)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _isSubmitting || _installingModel
+                            ? null
+                            : _importImageModel,
+                        icon: const Icon(Icons.file_open_outlined),
+                        label: Text(_installingModel
+                            ? 'Installing model…'
+                            : 'Import image model'),
+                      ),
+                    ),
+                  if (photoAnalysisLocal &&
+                      (!_useDevicePhotos || _modelInstalled))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: _isSubmitting ||
+                                _photoRequest != null ||
+                                !_photos.any((photo) => photo != null)
+                            ? null
+                            : _analyzePhotos,
+                        child: Text(_photoRequest == null
+                            ? (_useDevicePhotos
+                                ? 'Analyze Image'
+                                : 'Analyze photos')
+                            : 'Analyzing photos…'),
+                      ),
+                    )
+                  else if (!photoAnalysisLocal &&
+                      _photos.any((photo) => photo != null))
+                    Text(
+                        'Photo analysis is unavailable on this connection. You can still attach these photos.',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  if (_photoRequest != null || _installingModel)
+                    const LinearProgressIndicator(
+                        semanticsLabel: 'Processing photos'),
+                  if (_photoError case final error?)
+                    ScreenNotice(
+                        icon: Icons.image_not_supported_outlined,
+                        message: error),
                   if (_photoFindings case final findings?) ...[
                     if (findings.isEmpty)
-                      const Text('No relevant visible damage detected.'),
+                      Text(_useDevicePhotos
+                          ? 'No supported vehicle fault detected. Please provide a clear vehicle or tyre photograph.'
+                          : 'No relevant visible damage detected.'),
                     for (final finding in findings) Text(finding),
+                    if (_photoBoxes.isNotEmpty)
+                      const Text(
+                          'Tap a flagged photo to view the detection boxes.'),
                     const Text(
                         'Photo findings cover visible damage. They cannot establish whether the vehicle is safe to drive.'),
                     if (_photoSuggestsFlat)
@@ -1014,7 +1149,7 @@ class _ReportBreakdownScreenState extends State<ReportBreakdownScreen> {
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1035,97 +1170,57 @@ class _AiDiagnosisChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = _faultLabels[diagnosis.faultClass]!;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0x1A2563EB),
-        border: Border.all(color: AppColors.darkPrimary),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          const Row(
-            children: [
-              Icon(Icons.psychology_rounded,
-                  color: AppColors.darkPrimary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'AI suggestion',
-                style: TextStyle(
-                  color: AppColors.darkPrimary,
-                  fontFamily: 'DM Sans',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // Fault class + confidence
-          Row(
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'Syne',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                'Model score ${(diagnosis.confidence * 100).toStringAsFixed(0)}%',
-                style: const TextStyle(
-                  color: AppColors.darkTextSecondary,
-                  fontFamily: 'DM Sans',
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          // Cost range
-          Text(
+    final theme = Theme.of(context);
+    return OnRaastaCard(
+      borderColor: theme.colorScheme.primary.withValues(alpha: .45),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const IconTile(Icons.psychology_outlined),
+          const SizedBox(width: 10),
+          const Expanded(child: SectionHeading('AI suggestion')),
+          if (confirmed)
+            Icon(Icons.check_circle_outline,
+                color: theme.colorScheme.primary, semanticLabel: 'Confirmed'),
+        ]),
+        const SizedBox(height: 12),
+        Text(label, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 6),
+        Text('Model score ${(diagnosis.confidence * 100).toStringAsFixed(0)}%',
+            style: theme.textTheme.titleMedium),
+        const SizedBox(height: 6),
+        Text('A mechanic can confirm the cause.',
+            style: theme.textTheme.bodySmall),
+        const Divider(height: 24),
+        Text(
             'Indicative estimate: PKR ${diagnosis.costMin} – ${diagnosis.costMax}. Your mechanic sets the quote.',
-            style: const TextStyle(
-              color: AppColors.darkAccent,
-              fontFamily: 'DM Sans',
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 2),
-          // Skill required
-          Text(
-            'Skill needed: ${diagnosis.skillRequired}',
-            style: const TextStyle(
-              color: AppColors.darkTextSecondary,
-              fontFamily: 'DM Sans',
-              fontSize: 12,
-            ),
-          ),
-          const Text('A mechanic can confirm the cause.'),
-          TextButton(
-            onPressed: onToggle,
-            child: Text(confirmed
-                ? 'Remove confirmed suggestion'
-                : 'Confirm suggestion'),
-          ),
-        ],
-      ),
+            style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 4),
+        Text('Skill needed: ${diagnosis.skillRequired}',
+            style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          onPressed: onToggle,
+          icon: Icon(confirmed ? Icons.undo_rounded : Icons.check_rounded),
+          label: Text(
+              confirmed ? 'Remove confirmed suggestion' : 'Confirm suggestion'),
+        ),
+      ]),
     );
   }
 }
 
-// ── Photo slots ───────────────────────────────────────────────────────────────
-
 class _FilledPhotoSlot extends StatelessWidget {
   final File file;
   final VoidCallback onRemove;
-  const _FilledPhotoSlot({required this.file, required this.onRemove});
+  final VoidCallback? onRetake;
+  final VoidCallback? onReplace;
+  final List<LocalTyreFinding> findings;
+  const _FilledPhotoSlot(
+      {required this.file,
+      required this.onRemove,
+      required this.onRetake,
+      required this.onReplace,
+      required this.findings});
 
   @override
   Widget build(BuildContext context) {
@@ -1139,11 +1234,39 @@ class _FilledPhotoSlot extends StatelessWidget {
                 context: context,
                 builder: (dialog) => AlertDialog(
                       title: const Text('Photo preview'),
-                      content: Image.file(file,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) =>
-                              const Text('Photo preview unavailable.')),
+                      content: findings.isEmpty
+                          ? Image.file(file,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) =>
+                                  const Text('Photo preview unavailable.'))
+                          : SizedBox(
+                              width: 400,
+                              child: AspectRatio(
+                                aspectRatio: findings.first.aspectRatio,
+                                child: Stack(fit: StackFit.expand, children: [
+                                  Image.file(file,
+                                      fit: BoxFit.fill,
+                                      errorBuilder: (_, __, ___) => const Text(
+                                          'Photo preview unavailable.')),
+                                  CustomPaint(painter: _TyreBoxes(findings)),
+                                ]),
+                              ),
+                            ),
                       actions: [
+                        if (onRetake != null)
+                          TextButton(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                onRetake!();
+                              },
+                              child: const Text('Retake')),
+                        if (onReplace != null)
+                          TextButton(
+                              onPressed: () {
+                                Navigator.pop(dialog);
+                                onReplace!();
+                              },
+                              child: const Text('Replace')),
                         TextButton(
                             onPressed: () => Navigator.pop(dialog),
                             child: const Text('Close'))
@@ -1155,6 +1278,16 @@ class _FilledPhotoSlot extends StatelessWidget {
                 errorBuilder: (_, __, ___) =>
                     const Icon(Icons.broken_image_outlined)),
           ),
+          if (findings.isNotEmpty)
+            const Positioned(
+              left: 6,
+              bottom: 6,
+              child: CircleAvatar(
+                radius: 12,
+                child: Icon(Icons.center_focus_strong,
+                    size: 15, semanticLabel: 'Flat tyre suggestion'),
+              ),
+            ),
           Positioned(
             top: 4,
             right: 4,
@@ -1168,6 +1301,32 @@ class _FilledPhotoSlot extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TyreBoxes extends CustomPainter {
+  const _TyreBoxes(this.findings);
+
+  final List<LocalTyreFinding> findings;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = const Color(0xFFFBBF24);
+    for (final finding in findings) {
+      final box = finding.box;
+      canvas.drawRect(
+        Rect.fromLTRB(box.left * size.width, box.top * size.height,
+            box.right * size.width, box.bottom * size.height),
+        border,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TyreBoxes oldDelegate) =>
+      oldDelegate.findings != findings;
 }
 
 class _EmptyPhotoSlot extends StatelessWidget {

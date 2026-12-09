@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../models/bid_model.dart';
@@ -190,15 +189,10 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  Text(
-                    'Active Job',
-                    style: GoogleFonts.syne(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const Spacer(),
+                  Expanded(
+                      child: Text('Active Job',
+                          style: Theme.of(context).textTheme.titleLarge)),
+                  const SizedBox(width: 8),
                   StatusBadge(status: _currentStatus),
                 ],
               ),
@@ -214,10 +208,12 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
             TextButton.icon(
               onPressed: () => context.push('/jobs/${_booking.jobId}/files'),
               icon: const Icon(Icons.attach_file),
-              label: Text(_currentStatus == 'completed' ? 'Photos and receipt' : 'Job photos'),
+              label: Text(_currentStatus == 'completed'
+                  ? 'Photos and receipt'
+                  : 'Job photos'),
             ),
           if (['accepted', 'en_route'].contains(_currentStatus))
-            TextButton.icon(
+            FilledButton.icon(
               onPressed: _navigating || _isLoading ? null : _navigateToDriver,
               icon: const Icon(Icons.navigation_outlined),
               label: Text(
@@ -249,67 +245,52 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                         border: Border.all(color: AppColors.darkBorder),
                       ),
                       child: Row(
-                        children: List.generate(_stepMeta.length, (i) {
-                          final done = i < _stepIndex;
-                          final active = i == _stepIndex;
-                          final meta = _stepMeta[i];
-                          final isLast = i == _stepMeta.length - 1;
-
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: List.generate(_stepMeta.length, (index) {
+                          final done = index < _stepIndex;
+                          final active = index == _stepIndex;
+                          final step = _stepMeta[index];
+                          final accent = done
+                              ? AppColors.darkSuccess
+                              : active
+                                  ? AppColors.darkPrimary
+                                  : const Color(0xFF1E3A5F);
                           return Expanded(
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Container(
-                                        width: 36,
-                                        height: 36,
-                                        decoration: BoxDecoration(
-                                          color: done
-                                              ? AppColors.darkSuccess
-                                              : active
-                                                  ? AppColors.darkPrimary
-                                                  : const Color(0xFF1E3A5F),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(
-                                          done
-                                              ? Icons.check_rounded
-                                              : meta.icon,
-                                          size: 16,
-                                          color: (done || active)
-                                              ? Colors.white
-                                              : const Color(0xFF94A3B8),
-                                        ),
+                            child: Semantics(
+                              selected: active,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 2),
+                                child: Column(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: accent,
+                                      foregroundColor: done || active
+                                          ? Colors.white
+                                          : AppColors.darkTextSecondary,
+                                      child: Icon(
+                                        done ? Icons.check_rounded : step.icon,
+                                        size: 16,
                                       ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        meta.label,
-                                        textAlign: TextAlign.center,
-                                        style: GoogleFonts.dmSans(
-                                          fontSize: 10,
-                                          color: (done || active)
-                                              ? Colors.white
-                                              : const Color(0xFF94A3B8),
-                                          fontWeight: active
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!isLast)
-                                  Expanded(
-                                    child: Container(
-                                      height: 2,
-                                      margin: const EdgeInsets.only(bottom: 22),
-                                      color: done
-                                          ? AppColors.darkSuccess
-                                          : const Color(0xFF1E3A5F),
                                     ),
-                                  ),
-                              ],
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      step.label,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: done || active
+                                            ? Colors.white
+                                            : AppColors.darkTextSecondary,
+                                        fontWeight: active
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           );
                         }),
@@ -343,17 +324,17 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'Customer',
-                                style: GoogleFonts.dmSans(
+                                style: TextStyle(
                                   fontSize: 13,
-                                  color: const Color(0xFF94A3B8),
+                                  color: Color(0xFF94A3B8),
                                 ),
                               ),
                               Text(
                                 textValue(_booking.driver['name']) ??
                                     'Customer name unavailable',
-                                style: GoogleFonts.syne(
+                                style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                   color: Colors.white,
@@ -389,9 +370,9 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'Job Details',
-                            style: GoogleFonts.syne(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
                               color: Colors.white,
@@ -400,9 +381,9 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                           const SizedBox(height: 8),
                           Text(
                             description,
-                            style: GoogleFonts.dmSans(
+                            style: const TextStyle(
                               fontSize: 14,
-                              color: const Color(0xFF94A3B8),
+                              color: Color(0xFF94A3B8),
                             ),
                           ),
                           if (aiDiagnosis != null && faultClass.isNotEmpty) ...[
@@ -417,7 +398,7 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                                 const SizedBox(width: 6),
                                 Text(
                                   faultClass,
-                                  style: GoogleFonts.dmSans(
+                                  style: const TextStyle(
                                     fontSize: 13,
                                     color: AppColors.darkAccent,
                                   ),
@@ -444,24 +425,28 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                       child: Column(
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Expanded(
+                                  child: Text(
                                 'Your Earnings',
-                                style: GoogleFonts.syne(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                   color: Colors.white,
                                 ),
-                              ),
-                              const Spacer(),
-                              Text(
+                              )),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                  child: Text(
                                 earnings,
-                                style: GoogleFonts.syne(
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.darkSuccess,
                                 ),
-                              ),
+                              )),
                             ],
                           ),
                           Text(
@@ -480,22 +465,26 @@ class _ActiveJobScreenState extends State<ActiveJobScreen>
                                   color: AppColors.darkTextSecondary)),
                           const SizedBox(height: 4),
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Expanded(
+                                  child: Text(
                                 'Platform fee (15%)',
-                                style: GoogleFonts.dmSans(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: const Color(0xFF94A3B8),
+                                  color: Color(0xFF94A3B8),
                                 ),
-                              ),
-                              const Spacer(),
-                              Text(
+                              )),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                  child: Text(
                                 fee,
-                                style: GoogleFonts.dmSans(
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.darkError,
                                 ),
-                              ),
+                              )),
                             ],
                           ),
                         ],

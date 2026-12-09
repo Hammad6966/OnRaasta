@@ -23,7 +23,6 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     required Color iconBg,
     required Color iconColor,
     required Color checkColor,
-    required Color glowColor,
     required String title,
     required String subtitle,
     required List<String> features,
@@ -42,15 +41,6 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           border: isSelected
               ? Border.all(color: checkColor, width: 2)
               : Border.all(color: AppColors.darkBorder, width: 1),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: glowColor.withOpacity(0.3),
-                    blurRadius: 20,
-                    spreadRadius: 2,
-                  ),
-                ]
-              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,13 +101,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       size: 16,
                     ),
                     const SizedBox(width: 8),
-                    Text(
+                    Expanded(
+                        child: Text(
                       f,
                       style: GoogleFonts.dmSans(
                         fontSize: 14,
                         color: AppColors.darkTextSecondary,
                       ),
-                    ),
+                    )),
                   ],
                 ),
               ),
@@ -234,7 +225,6 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 iconBg: const Color(0xFF2563EB).withOpacity(0.15),
                 iconColor: AppColors.darkPrimary,
                 checkColor: AppColors.darkPrimary,
-                glowColor: const Color(0xFF2563EB),
                 title: 'Driver',
                 subtitle: 'I need roadside help',
                 features: const [
@@ -253,7 +243,6 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 iconBg: const Color(0xFFF97316).withOpacity(0.15),
                 iconColor: AppColors.darkAccent,
                 checkColor: AppColors.darkAccent,
-                glowColor: const Color(0xFFF97316),
                 title: 'Mechanic',
                 subtitle: 'I provide repair services',
                 features: const [

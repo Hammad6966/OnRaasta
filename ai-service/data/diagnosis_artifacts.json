@@ -1,0 +1,7 @@
+{
+  "labels.json": [577, "31d0e49d07a94baed6cc7d6c9210fc7275d2f1b37fcdfc3a090ed44b00f374db"],
+  "metadata.json": [4854, "624c6cd63b8db6061a882b3cb85c6a80a5f102c95d5181a3c7f563af3ae1c808"],
+  "tokenizer.json": [2919460, "68376ce5e989db0c0bdb282422a99e12e449c1f97a1a18daf705626db0d57b83"],
+  "model.int8.onnx": [135757395, "38e8ec9022f2cd45a2ef4acfbdbee7ae0d1649628748e20be954cfe49c3760e0"],
+  "model.onnx": [541466546, "2ce7d0f736f004408fc4f6d84229cf14ea4ce4cdd07fe361fbf41cd946c2caa7"]
+}

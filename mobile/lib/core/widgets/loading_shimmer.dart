@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
-import '../theme/app_colors.dart';
 
 class LoadingShimmer extends StatelessWidget {
   final double width;
@@ -16,17 +15,20 @@ class LoadingShimmer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Shimmer.fromColors(
-      baseColor: AppColors.darkSurface,
-      highlightColor: AppColors.darkBorder,
-      child: Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: AppColors.darkSurface,
-          borderRadius: BorderRadius.circular(borderRadius),
-        ),
+    final colors = Theme.of(context).colorScheme;
+    final placeholder = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(borderRadius),
       ),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return placeholder;
+    return Shimmer.fromColors(
+      baseColor: colors.surface,
+      highlightColor: colors.outlineVariant,
+      child: placeholder,
     );
   }
 }

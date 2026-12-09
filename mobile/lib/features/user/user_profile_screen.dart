@@ -12,6 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/onraasta_button.dart';
+import '../../core/widgets/screen_section.dart';
 import '../../services/auth_service.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -82,8 +83,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       if (['make', 'model', 'plate'].any((k) => v[k]!.isEmpty)) {
         return 'Make, model and plate are required.';
       }
-      if (['make', 'model', 'color'].any((k) =>
-          v[k]!.isNotEmpty && !plainAccountText(v[k]!, 1, 80))) {
+      if (['make', 'model', 'color']
+          .any((k) => v[k]!.isNotEmpty && !plainAccountText(v[k]!, 1, 80))) {
         return 'Use up to 80 characters without markup for make, model and color.';
       }
       if (!RegExp(r'^[A-Za-z0-9 -]{2,30}$').hasMatch(v['plate']!)) {
@@ -222,20 +223,12 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               // ── Top bar ──────────────────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    Text('Profile',
-                        style: GoogleFonts.syne(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white)),
-                    const Spacer(),
-                    IconButton(
+                child: SectionHeading('Profile',
+                    action: IconButton(
+                      tooltip: 'Sign out',
                       onPressed: _signOut,
-                      icon: const Icon(Icons.logout, color: Color(0xFF94A3B8)),
-                    ),
-                  ],
-                ),
+                      icon: const Icon(Icons.logout),
+                    )),
               ),
 
               // ── Avatar ───────────────────────────────────────────────────────

@@ -18,8 +18,8 @@ interface DisputeDetail extends DisputeRow {
   audit: { id: string; adminId: string; action: string; reason: string; at: string;
     previous: { disputeStatus: Status }; next: { disputeStatus: Status } }[];
 }
-const control = 'rounded-lg bg-[#0D1B2E] border border-[#1E3A5F] px-3 py-2 disabled:opacity-50';
-const card = 'rounded-xl border border-[#1E3A5F] bg-[#0D1B2E] p-4';
+const control = 'rounded-lg bg-brand-surfaceVariant border border-brand-border px-3 py-2 disabled:opacity-50';
+const card = 'rounded-xl border border-brand-border bg-brand-surfaceVariant p-4';
 const message = (cause: unknown) => cause instanceof Error ? cause.message : 'Unable to load disputes. Please retry.';
 
 function CaseDetail({ id, changed }: { id: string; changed: () => void }) {
@@ -131,7 +131,7 @@ export default function Disputes() {
   }, [status, page, revision]);
 
   return <div className="space-y-5">
-    <h1 className="text-2xl font-bold">Disputes</h1>
+    <h1 className="admin-page-title break-words">Disputes</h1>
     <div className="flex flex-wrap items-end gap-3">
       <label className="grid gap-1">Dispute status<select value={status} className={control}
         onChange={event => { setStatus(event.target.value); setPage(1); }}>

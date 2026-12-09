@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { AdminStatus } from '../../components/admin-status';
 import Image from 'next/image';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -8,7 +9,7 @@ import { adminBlob, adminRequest } from '../../../lib/admin-api';
 import { formatDate, formatMinor } from '../../../lib/admin-format';
 import type { JobDetail, JobPrice } from '../../../lib/types';
 
-const card = 'rounded-xl border border-[#1E3A5F] bg-[#0F2040] p-4';
+const card = 'rounded-xl border border-brand-border bg-brand-surface p-4';
 const milestones = { enRouteAt: 'En route', arrivedAt: 'Arrived', startedAt: 'Started', completedAt: 'Completed', cancelledAt: 'Cancelled', statusChangedAt: 'Last status change' };
 function price(value: JobPrice | null) {
   return value ? `${formatMinor(value.totalMinor)} (labour ${formatMinor(value.labourMinor)}, parts ${formatMinor(value.partsMinor)})` : 'Unavailable';
@@ -119,14 +120,14 @@ export default function JobDetails() {
 
   return <div className="space-y-5">
     <Link className="text-blue-200 underline" href="/jobs">Back to jobs</Link>
-    <h1 className="text-xl font-bold break-all">Job {id}</h1>
+    <h1 className="admin-page-title break-words">Job {id}</h1>
     {error && <p role="alert" className="text-red-300">{error} <button className="underline" onClick={() => refresh(value => value + 1)}>Retry</button></p>}
     {!job && !error && <p role="status">Loading job…</p>}
     {job && <>
       <div className="grid gap-4 xl:grid-cols-2">
         <section className={card}>
           <h2 className="font-semibold mb-3">Service request</h2>
-          <p>Status: {job.status.replace(/_/g, ' ')}</p>
+          <div className="flex items-center gap-2">Status <AdminStatus status={job.status} /></div>
           <p>Driver: {job.driver?.name ?? 'Unavailable'}</p>
           <p>Assigned mechanic: {job.mechanic ? job.mechanic.name ?? 'Unavailable' : 'Unassigned'}</p>
           <p>Fault: {job.fault?.replace(/_/g, ' ') ?? 'Unclassified'}</p>

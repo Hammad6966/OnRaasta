@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
+import '../theme/onraasta_theme.dart';
 
 class OnRaastaCard extends StatelessWidget {
   final Widget child;
@@ -19,26 +19,18 @@ class OnRaastaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: padding ?? const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.darkSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderColor ?? AppColors.darkBorder),
-          boxShadow: showShadow
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ]
-              : null,
-        ),
-        child: child,
-      ),
+    final colors = Theme.of(context).colorScheme;
+    final content = Padding(
+        padding: padding ?? const EdgeInsets.all(UiMetrics.gutter),
+        child: child);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      elevation: showShadow ? 2 : 0,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(UiMetrics.radius),
+          side: BorderSide(color: borderColor ?? colors.outlineVariant)),
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
   }
 }

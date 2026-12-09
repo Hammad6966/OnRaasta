@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/screen_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -326,7 +327,7 @@ class _SafetyScreenState extends ConsumerState<SafetyScreen> {
           padding: const EdgeInsets.all(16),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            SectionHeading(title),
             const SizedBox(height: 8),
             ...children,
           ]),

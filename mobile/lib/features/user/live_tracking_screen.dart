@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/onraasta_card.dart';
+import '../../core/widgets/screen_section.dart';
+import '../../core/theme/onraasta_theme.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../models/bid_model.dart';
 import '../../models/booking_arguments.dart';
@@ -246,292 +249,155 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
   @override
   Widget build(BuildContext context) {
     final center = _userPosition ?? _fallback;
-    final screen = MediaQuery.of(context);
-
+    final status = _booking.job['status'] as String;
     if (_assignment.accessDenied) {
       return Scaffold(
-          backgroundColor: AppColors.darkBg,
-          body:
-              SafeArea(child: AssignmentStateBanner(controller: _assignment)));
+        appBar: AppBar(title: const Text('Live tracking')),
+        body: SafeArea(child: AssignmentStateBanner(controller: _assignment)),
+      );
     }
+
     return Scaffold(
-      backgroundColor: AppColors.darkBg,
-      body: Stack(
-        children: [
-          // ── Layer 1: Fullscreen map ────────────────────────────────────────
-          GoogleMap(
-            initialCameraPosition: CameraPosition(target: center, zoom: 14),
-            markers: _markers,
-            myLocationEnabled: false,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            mapToolbarEnabled: false,
-            compassEnabled: false,
-            style: _darkMapStyle,
-            padding: EdgeInsets.only(
-              top: math.min(110 + screen.padding.top, screen.size.height * .22),
-              bottom: math.min(
-                  315 + screen.padding.bottom, screen.size.height * .60),
-            ),
-            onMapCreated: (c) {
-              _mapController = c;
-              _fitInitialMechanic();
-              if (!_fittedMechanic) _recenter();
-            },
-          ),
-
-          // ── Layer 2: Top status bar ────────────────────────────────────────
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              child: Container(
-                color: const Color(0xE6050A14),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => context.pop(),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.darkSurface,
-                          border: Border.all(color: AppColors.darkBorder),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.arrow_back_rounded,
-                            color: Colors.white, size: 18),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _booking.job['status'] == 'cancelled'
-                                ? 'Booking Cancelled'
-                                : 'Booking Confirmed',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontFamily: 'Syne',
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            _tracking.location == null &&
-                                    _booking.job['status'] != 'en_route'
-                                ? 'Live location unavailable'
-                                : _tracking.label,
-                            style: const TextStyle(
-                              color: AppColors.darkTextSecondary,
-                              fontFamily: 'DM Sans',
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    StatusBadge(status: _booking.job['status'] as String),
-                    IconButton(
-                      tooltip: 'Emergency safety',
-                      icon: const Icon(Icons.sos, color: AppColors.darkError),
-                      onPressed: () => context.push('/safety',
-                          extra: _assignment.verified ? _booking.jobId : null),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // ── Layer 3: ETA bottom sheet ──────────────────────────────────────
-          Positioned(
-              top: 140,
-              left: 12,
-              right: 12,
-              child: SafeArea(
-                  child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Wrap(children: [
-                        TextButton(
-                            onPressed:
-                                _tracking.foreground ? _tracking.retry : null,
-                            child: const Text('Refresh mechanic location')),
-                        const SafetyShareIndicator(),
-                      ])))),
-          Positioned(
-              top: 92,
-              left: 12,
-              right: 12,
-              child: SafeArea(
-                  child: AssignmentStateBanner(controller: _assignment))),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 16, bottom: 12),
-                  child: Material(
-                    color: AppColors.darkPrimary,
-                    borderRadius: BorderRadius.circular(12),
-                    child: IconButton(
-                      tooltip: 'Recenter tracking map',
-                      onPressed:
-                          _userPosition == null && _tracking.location == null
-                              ? null
-                              : _recenter,
-                      icon: const Icon(Icons.my_location_rounded,
-                          color: Colors.white, size: 20),
-                    ),
-                  ),
-                ),
-              ),
-              _buildBottomSheet(),
-            ]),
+      appBar: AppBar(
+        title: const Text('Live tracking'),
+        actions: [
+          IconButton(
+            tooltip: 'Emergency safety',
+            icon: Icon(Icons.sos_rounded,
+                color: Theme.of(context).colorScheme.error),
+            onPressed: () => context.push('/safety',
+                extra: _assignment.verified ? _booking.jobId : null),
           ),
         ],
       ),
+      body: SafeArea(
+        child: Center(
+            child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: UiMetrics.pageWidth),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+            children: [
+              SectionHeading(
+                  status == 'cancelled'
+                      ? 'Booking Cancelled'
+                      : 'Booking Confirmed',
+                  description:
+                      _tracking.location == null && status != 'en_route'
+                          ? 'Live location unavailable'
+                          : _tracking.label),
+              const SizedBox(height: 8),
+              Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: StatusBadge(status: status)),
+              AssignmentStateBanner(controller: _assignment),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(UiMetrics.radius),
+                child: SizedBox(
+                  height: 260,
+                  child: Stack(children: [
+                    GoogleMap(
+                      initialCameraPosition:
+                          CameraPosition(target: center, zoom: 14),
+                      markers: _markers,
+                      myLocationEnabled: false,
+                      myLocationButtonEnabled: false,
+                      zoomControlsEnabled: false,
+                      mapToolbarEnabled: false,
+                      compassEnabled: false,
+                      style: Theme.of(context).brightness == Brightness.dark
+                          ? _darkMapStyle
+                          : null,
+                      padding: const EdgeInsets.all(24),
+                      onMapCreated: (controller) {
+                        _mapController = controller;
+                        _fitInitialMechanic();
+                        if (!_fittedMechanic) _recenter();
+                      },
+                    ),
+                    Positioned(
+                        bottom: 10,
+                        right: 10,
+                        child: Material(
+                          color: Theme.of(context).colorScheme.surface,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                          child: IconButton(
+                            tooltip: 'Recenter tracking map',
+                            onPressed: _userPosition == null &&
+                                    _tracking.location == null
+                                ? null
+                                : _recenter,
+                            icon: const Icon(Icons.my_location_rounded),
+                          ),
+                        )),
+                  ]),
+                ),
+              ),
+              Wrap(children: [
+                TextButton.icon(
+                    onPressed: _tracking.foreground ? _tracking.retry : null,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Refresh mechanic location')),
+                const SafetyShareIndicator(),
+              ]),
+              const SizedBox(height: 6),
+              _buildBottomSheet(),
+            ],
+          ),
+        )),
+      ),
     );
   }
-
-  // ── Bottom sheet ───────────────────────────────────────────────────────────
 
   Widget _buildBottomSheet() {
     final bid = _booking.bid;
     final mechanicName = bid.mechanicName;
     final rating = bid.ratingLabel;
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.darkSurface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        border: Border(top: BorderSide(color: AppColors.darkBorder)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Mechanic info row
-              Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: AppColors.darkPrimary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.build_circle_rounded,
-                        color: AppColors.darkPrimary, size: 28),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          mechanicName,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Syne',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(Icons.star_rounded,
-                                color: AppColors.darkAccent, size: 14),
-                            Text(
-                              ' $rating',
-                              style: const TextStyle(
-                                color: AppColors.darkTextSecondary,
-                                fontFamily: 'DM Sans',
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Text(
-                        'ETA from mechanic’s offer',
-                        style: TextStyle(
-                          color: AppColors.darkTextSecondary,
-                          fontFamily: 'DM Sans',
-                          fontSize: 12,
-                        ),
-                      ),
-                      Text(
-                        bid.eta == null ? 'Unavailable' : '${bid.eta} min',
-                        style: const TextStyle(
-                          color: AppColors.darkAccent,
-                          fontFamily: 'Syne',
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+    final theme = Theme.of(context);
+    return OnRaastaCard(
+        child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeading(mechanicName,
+            description: rating,
+            action: const IconTile(Icons.handyman_outlined)),
+        const SizedBox(height: 12),
+        Text('ETA from mechanic’s offer', style: theme.textTheme.bodySmall),
+        Text(bid.eta == null ? 'Unavailable' : '${bid.eta} min',
+            style: theme.textTheme.titleLarge),
 
-              if (_distanceLabel case final distance?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(distance,
-                      style:
-                          const TextStyle(color: AppColors.darkTextSecondary)),
-                ),
-              const SizedBox(height: 16),
-              const Divider(color: AppColors.darkBorder, height: 1),
-              const SizedBox(height: 16),
-
-              Text(
-                  '${money(bid.labourCost)} labour + ${money(bid.partsCost)} parts',
-                  style: const TextStyle(
-                      color: AppColors.darkTextSecondary,
-                      fontFamily: 'DM Sans')),
-              Text(bid.priceLabel,
-                  key: const Key('confirmed-total'),
-                  style: const TextStyle(
-                      color: AppColors.darkAccent,
-                      fontFamily: 'Syne',
-                      fontSize: 18)),
-              const SizedBox(height: 12),
-              JobContactActions(
-                  booking: _booking,
-                  mechanic: false,
-                  enabled: _assignment.verified && !_assignment.loading),
-
-              const SizedBox(height: 12),
-
-              // 4-step progress tracker
-              _buildProgressTracker(),
-            ],
+        if (_distanceLabel case final distance?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(distance,
+                style: const TextStyle(color: AppColors.darkTextSecondary)),
           ),
-        ),
-      ),
-    );
-  }
+        const SizedBox(height: 16),
+        const Divider(color: AppColors.darkBorder, height: 1),
+        const SizedBox(height: 16),
 
-  // ── Progress tracker ───────────────────────────────────────────────────────
+        Text('${money(bid.labourCost)} labour + ${money(bid.partsCost)} parts',
+            style: const TextStyle(
+                color: AppColors.darkTextSecondary, fontFamily: 'DM Sans')),
+        Text(bid.priceLabel,
+            key: const Key('confirmed-total'),
+            style: const TextStyle(
+                color: AppColors.darkAccent, fontFamily: 'Syne', fontSize: 18)),
+        const SizedBox(height: 12),
+        JobContactActions(
+            booking: _booking,
+            mechanic: false,
+            enabled: _assignment.verified && !_assignment.loading),
+
+        const SizedBox(height: 12),
+
+        // 4-step progress tracker
+        _buildProgressTracker(),
+      ],
+    ));
+  }
 
   Widget _buildProgressTracker() {
     return Row(
@@ -562,8 +428,8 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen>
                   _steps[i].label,
                   style: TextStyle(
                     color: i <= _currentStep
-                        ? AppColors.darkPrimary
-                        : AppColors.darkTextSecondary,
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                     fontFamily: 'DM Sans',
                     fontSize: 10,
                   ),

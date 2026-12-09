@@ -2,13 +2,13 @@ import os
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from image_diagnosis import MODELS, MAX_FILE_BYTES, decode, prepare_photo
+from image_diagnosis import MODELS, MAX_FILE_BYTES, PILOT, decode, prepare_photo
 from main import app
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +64,38 @@ class ImageTests(unittest.TestCase):
             with local_client() as client:
                 self.assertEqual(client.get("/health").status_code, 200)
                 self.assertFalse(client.get("/diagnose/image/status").json()["available"])
+
+    def test_pilot_separates_detected_relevant_and_uncertain_photos(self):
+        box = [12, 24, 70, 80]
+        detector = Mock()
+        detector.detect.side_effect = [
+            [{"class": "vehicle_context", "confidence": .8, "bbox": box},
+             {"class": "flat_tire", "confidence": .91, "bbox": box}],
+            [{"class": "vehicle_context", "confidence": .75, "bbox": box}],
+            [{"class": "flat_tire", "confidence": .48, "bbox": box}],
+        ]
+        with patch.dict(os.environ, {
+            "ONRAASTA_IMAGE_MODELS": "pilot", "ONRAASTA_IMAGE_PILOT_SHA256": "a" * 64,
+            "ONRAASTA_DIAGNOSIS_MODEL_DIR": "missing",
+        }), patch("image_diagnosis.Detector", return_value=detector), local_client() as client:
+            self.assertEqual(client.get("/diagnose/image/status").json()["source"], "flat-tyre-pilot-onnx")
+            response = client.post("/diagnose/image", files=photos("flat-tyre.jpg", "car-negative.jpg", "unrelated-negative.png"))
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()
+            self.assertEqual(data["photo_outcomes"], ["flat_detected", "no_supported_fault", "uncertain"])
+            self.assertEqual(data["combined_fault_class"], "flat_tire")
+            self.assertEqual(data["detections"], [{"class": "flat_tire", "confidence": .91, "bbox": box,
+                                                   "image_index": 0, "model": "pilot"}])
+            self.assertEqual(detector.detect.call_args.args[0].shape, (1, 3, PILOT.size, PILOT.size))
+
+    def test_pilot_requires_sha_and_cannot_mix_with_colcar(self):
+        for models in ("pilot", "pilot,tyre"):
+            with patch.dict(os.environ, {
+                "ONRAASTA_IMAGE_MODELS": models, "ONRAASTA_IMAGE_PILOT_SHA256": "",
+                "ONRAASTA_DIAGNOSIS_MODEL_DIR": "missing",
+            }), patch("image_diagnosis.Detector") as detector, local_client() as client:
+                self.assertFalse(client.get("/diagnose/image/status").json()["available"])
+                detector.assert_not_called()
 
     @unittest.skipUnless(os.getenv("ONRAASTA_TEST_REAL_IMAGES") == "1", "Verified local models are opt-in")
     def test_real_models_multi_image_negative_and_error_paths(self):

@@ -10,14 +10,14 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          bg:             "#050A14",
-          surface:        "#0F2040",
-          surfaceVariant: "#0D1B2E",
+          bg:             "#0B1220",
+          surface:        "#121E32",
+          surfaceVariant: "#1A2940",
           primary:        "#2563EB",
           accent:         "#F97316",
-          border:         "#1E3A5F",
-          textPrimary:    "#FFFFFF",
-          textSecondary:  "#94A3B8",
+          border:         "#2A3B53",
+          textPrimary:    "#F8FAFC",
+          textSecondary:  "#AAB9CE",
           success:        "#22C55E",
           error:          "#EF4444",
           warning:        "#F59E0B",

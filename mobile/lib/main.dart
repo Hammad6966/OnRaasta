@@ -16,7 +16,6 @@ import 'features/auth/signup_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'models/registration_challenge.dart';
-import 'core/theme/app_colors.dart';
 import 'features/user/user_home_screen.dart';
 import 'features/user/safety_screen.dart';
 import 'features/user/report_breakdown_screen.dart';
@@ -271,13 +270,14 @@ class UserHomeWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const HomeTabScaffold(
-      backgroundColor: AppColors.darkBg,
+    final theme = Theme.of(context);
+    return HomeTabScaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       pages: _pages,
-      navigationColor: AppColors.darkSurface,
-      selectedColor: AppColors.darkPrimary,
-      unselectedColor: AppColors.darkTextSecondary,
-      items: [
+      navigationColor: theme.colorScheme.surface,
+      selectedColor: theme.colorScheme.primary,
+      unselectedColor: theme.colorScheme.onSurfaceVariant,
+      items: const [
         BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Home'),
         BottomNavigationBarItem(
             icon: Icon(Icons.history_rounded), label: 'History'),

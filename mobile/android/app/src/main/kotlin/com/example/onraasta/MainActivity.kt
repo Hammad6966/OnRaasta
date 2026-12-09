@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val updatesChannel = "onraasta_updates"
+    private val imageDiagnosis by lazy { LocalImageDiagnosis(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +31,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onraasta/local_image")
+            .setMethodCallHandler(imageDiagnosis::handle)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onraasta/speech").setMethodCallHandler { call, result ->
             when (call.method) {
                 "onDeviceAvailable" -> result.success(
@@ -57,6 +60,19 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    @Deprecated("Used by FlutterActivity for Android document picker results")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == LocalImageDiagnosis.IMPORT_REQUEST) {
+            imageDiagnosis.onImportResult(if (resultCode == RESULT_OK) data?.data else null)
+        }
+    }
+
+    override fun onDestroy() {
+        imageDiagnosis.close()
+        super.onDestroy()
     }
 
     private fun installedSpeechLanguages(result: MethodChannel.Result) {

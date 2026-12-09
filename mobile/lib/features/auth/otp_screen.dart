@@ -179,7 +179,7 @@ class _OtpScreenState extends State<OtpScreen> {
   Widget _buildOtpBox(int index) {
     final isFilled = _controllers[index].text.isNotEmpty;
     return SizedBox(
-      width: 52,
+      width: 48,
       height: 60,
       child: Container(
         decoration: BoxDecoration(
@@ -192,28 +192,31 @@ class _OtpScreenState extends State<OtpScreen> {
             width: 1.5,
           ),
         ),
-        child: TextFormField(
-          controller: _controllers[index],
-          focusNode: _focusNodes[index],
-          textAlign: TextAlign.center,
-          keyboardType: TextInputType.number,
-          maxLength: 1,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: GoogleFonts.dmSans(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-          decoration: const InputDecoration(
-            counterText: '',
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            filled: false,
-            contentPadding: EdgeInsets.zero,
-          ),
-          onChanged: (v) => _onOtpChanged(v, index),
-        ),
+        child: Semantics(
+            label: 'Code digit ${index + 1} of 6',
+            child: TextFormField(
+              controller: _controllers[index],
+              focusNode: _focusNodes[index],
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              maxLength: 1,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: GoogleFonts.dmSans(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+              decoration: const InputDecoration(
+                counterText: '',
+                semanticCounterText: '',
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                contentPadding: EdgeInsets.zero,
+              ),
+              onChanged: (v) => _onOtpChanged(v, index),
+            )),
       ),
     );
   }
@@ -291,15 +294,18 @@ class _OtpScreenState extends State<OtpScreen> {
                       0),
                   child: child,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(
-                      6,
-                      (i) => Padding(
-                            padding: EdgeInsets.only(right: i < 5 ? 8.0 : 0.0),
-                            child: _buildOtpBox(i),
-                          )),
-                ),
+                child: Center(
+                    child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: Row(children: [
+                    for (var index = 0; index < 6; index++)
+                      Expanded(
+                          child: Padding(
+                        padding: EdgeInsets.only(right: index < 5 ? 5 : 0),
+                        child: _buildOtpBox(index),
+                      )),
+                  ]),
+                )),
               ),
               const SizedBox(height: 12),
               Text(_expirySeconds == 0
@@ -319,40 +325,21 @@ class _OtpScreenState extends State<OtpScreen> {
 
               const SizedBox(height: 24),
 
-              // Resend row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    "Didn't receive code? ",
-                    style: GoogleFonts.dmSans(
-                      fontSize: 14,
-                      color: AppColors.darkTextSecondary,
-                    ),
-                  ),
+                  const Text("Didn't receive code?"),
                   if (_resendSeconds > 0)
-                    Text(
-                      'Resend in ${_resendSeconds}s',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 14,
-                        color: AppColors.darkTextSecondary,
-                      ),
-                    )
+                    Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text('Resend in ${_resendSeconds}s'))
                   else
-                    GestureDetector(
-                      onTap: _isLoading ? null : _resendOtp,
-                      child: Text(
-                        'Resend OTP',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 14,
-                          color: AppColors.darkAccent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+                    TextButton(
+                        onPressed: _isLoading ? null : _resendOtp,
+                        child: const Text('Resend OTP')),
                 ],
               ),
-
               const SizedBox(height: 32),
             ],
           ),
